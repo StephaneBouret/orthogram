@@ -31,6 +31,13 @@
 						</a>
 					</li>
 
+					{% set trainingActive = app.request.attributes.get('_route') == 'app_training_index' %}
+					<li class="nav-item">
+						<a href="{{ path('app_training_index') }}" class="nav-link{{ trainingActive ? ' active' : '' }}"{% if trainingActive %} aria-current="page"{% endif %}>
+							<span aria-hidden="true">🎯 </span>Entraînement
+						</a>
+					</li>
+
 					<li class="nav-item">
 						<a href="{{ path('app_user_subscription_show') }}" class="nav-link">
 							💎 Mon abonnement

@@ -1,0 +1,42 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Entraînement — Orthogram{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('styles/training.css') }}">
+{% endblock %}
+
+{% block body %}
+    <main class="training-home container py-4 py-md-5">
+        <nav aria-label="Fil d’Ariane">
+            <ol class="breadcrumb gap-2 mb-2">
+                <li><a href="{{ path('app_home') }}">Accueil</a><span class="ms-2" aria-hidden="true">/</span></li>
+                <li aria-current="page">Entraînement</li>
+            </ol>
+        </nav>
+
+        <header class="mb-4">
+            <h1 class="mb-2">Entraînement</h1>
+            <p class="results-muted mb-0">Un espace facultatif pour pratiquer à votre rythme.</p>
+        </header>
+
+        <div class="row row-cols-1 row-cols-md-3 g-3">
+            {% for card in [
+                {title: 'Exercices interactifs', icon: 'file-text', accent: 'pencil-fill'},
+                {title: 'Dictées de renforcement', icon: 'headphones', accent: 'soundwave'},
+                {title: 'Mes résultats d’entraînement', icon: 'bar-chart-line-fill'}
+            ] %}
+                <div class="col">
+                    <article class="training-card text-center">
+                        <span class="training-icon" aria-hidden="true">
+                            <i class="bi bi-{{ card.icon }}"></i>
+                            {% if card.accent is defined %}<i class="bi bi-{{ card.accent }}"></i>{% endif %}
+                        </span>
+                        <h2 class="h5 fw-bold mb-0">{{ card.title }}</h2>
+                    </article>
+                </div>
+            {% endfor %}
+        </div>
+    </main>
+{% endblock %}

@@ -1,0 +1,68 @@
+.training-home.container {
+    max-width: 1040px;
+    color: var(--orthogram-text);
+}
+
+.training-home .breadcrumb a {
+    color: var(--orthogram-muted);
+}
+
+.training-card {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: .75rem;
+    padding: 1rem;
+    background: var(--orthogram-surface);
+    border: 1px solid var(--orthogram-border);
+    border-radius: .75rem;
+}
+
+@media (min-width: 768px) {
+    .training-card {
+        aspect-ratio: 1;
+    }
+}
+
+.training-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 4.5rem;
+    aspect-ratio: 1;
+    border-radius: 22%;
+    background: color-mix(in srgb, var(--orthogram-brand) 5%, var(--orthogram-bg));
+    font-size: 3rem;
+    line-height: 1;
+}
+
+[data-bs-theme="dark"] .training-icon {
+    background: color-mix(in srgb, var(--orthogram-brand) 10%, var(--orthogram-bg));
+}
+
+.training-icon .bi::before {
+    vertical-align: 0;
+}
+
+.training-icon .bi-pencil-fill,
+.training-icon .bi-soundwave {
+    position: absolute;
+    color: var(--orthogram-brand);
+}
+
+.training-icon .bi-pencil-fill {
+    top: 9%;
+    right: 12%;
+    font-size: .52em;
+    -webkit-text-stroke: 1px var(--orthogram-text);
+}
+
+.training-icon .bi-soundwave {
+    top: 48%;
+    font-size: .4em;
+}
+
+.training-icon .bi-bar-chart-line-fill {
+    color: var(--orthogram-brand);
+    -webkit-text-stroke: 1px var(--orthogram-text);
+}
