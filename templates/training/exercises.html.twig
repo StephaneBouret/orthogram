@@ -1,0 +1,46 @@
+{% extends 'base.html.twig' %}
+
+{% set pageTitle = sectionName ?? 'Exercices interactifs' %}
+{% block title %}{{ pageTitle }} — Entraînement — Orthogram{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <meta name="turbo-cache-control" content="no-cache">
+{% endblock %}
+
+{% block body %}
+    <main class="quiz-results container py-5">
+        <nav aria-label="Fil d’Ariane">
+            <ol class="breadcrumb gap-2 mb-2">
+                <li><a href="{{ path('app_training_index') }}">Entraînement</a><span class="ms-2" aria-hidden="true">/</span></li>
+                {% if sectionName is defined %}
+                    <li><a href="{{ path('app_training_exercises') }}">Exercices interactifs</a><span class="ms-2" aria-hidden="true">/</span></li>
+                {% endif %}
+                <li aria-current="page" class="text-break">{{ pageTitle }}</li>
+            </ol>
+        </nav>
+
+        <header class="mb-4">
+            <h1 class="mb-2">{{ pageTitle }}</h1>
+            {% if sections is defined %}<p class="results-muted mb-0">Choisissez un module pour retrouver ses exercices.</p>{% endif %}
+        </header>
+
+        {% if titles is defined %}
+            <ul class="list-group">
+                {% for title in titles %}<li class="list-group-item text-break">{{ title }}</li>{% endfor %}
+            </ul>
+        {% elseif sections %}
+            <div class="results-modules">
+                {% for section in sections %}
+                    <a class="results-module" href="{{ path('app_training_exercises_module', {id: section.id}) }}">
+                        <span class="results-module-icons" aria-hidden="true"><i class="bi bi-book"></i><i class="bi bi-arrow-right"></i></span>
+                        <h2 class="h5">{{ section.name }}</h2>
+                        <span class="results-muted">{{ section.total }} {{ section.total > 1 ? 'exercices' : 'exercice' }}</span>
+                    </a>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="results-card text-center py-5">Aucun exercice interactif n’est disponible pour le moment.</p>
+        {% endif %}
+    </main>
+{% endblock %}

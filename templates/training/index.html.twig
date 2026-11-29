@@ -23,18 +23,19 @@
 
         <div class="row row-cols-1 row-cols-md-3 g-3">
             {% for card in [
-                {title: 'Exercices interactifs', icon: 'file-text', accent: 'pencil-fill'},
+                {title: 'Exercices interactifs', icon: 'file-text', accent: 'pencil-fill', route: 'app_training_exercises'},
                 {title: 'Dictées de renforcement', icon: 'headphones', accent: 'soundwave'},
                 {title: 'Mes résultats d’entraînement', icon: 'bar-chart-line-fill'}
             ] %}
                 <div class="col">
-                    <article class="training-card text-center">
+                    {% set tag = card.route is defined ? 'a' : 'article' %}
+                    <{{ tag }} class="training-card text-center"{% if card.route is defined %} href="{{ path(card.route) }}"{% endif %}>
                         <span class="training-icon" aria-hidden="true">
                             <i class="bi bi-{{ card.icon }}"></i>
                             {% if card.accent is defined %}<i class="bi bi-{{ card.accent }}"></i>{% endif %}
                         </span>
                         <h2 class="h5 fw-bold mb-0">{{ card.title }}</h2>
-                    </article>
+                    </{{ tag }}>
                 </div>
             {% endfor %}
         </div>
