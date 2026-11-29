@@ -1,0 +1,13 @@
+{% extends '@EasyAdmin/page/content.html.twig' %}
+
+{% block content_title %}{{ exercise.id ? 'Réimporter les phrases' : 'Importer un exercice à trous' }}{% endblock %}
+
+{% block main %}
+    {% if exercise.id %}<p>Le fichier remplacera le titre, la consigne et les phrases de « {{ exercise.title }} ».</p>{% endif %}
+    {{ form_start(form) }}
+        {{ form_errors(form) }}
+        {{ form_row(form.document) }}
+        {{ form_row(form.section) }}
+        <button class="btn btn-primary" type="submit">Importer et prévisualiser</button>
+    {{ form_end(form) }}
+{% endblock %}

@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "type": "fill_blanks",
+  "title": "a et à",
+  "instruction": "Complétez chaque phrase au clavier avec « a » ou « à ».",
+  "sentences": [
+    {
+      "id": "s1",
+      "segments": [
+        {
+          "text": "Sandrine "
+        },
+        {
+          "gap": "s1g1",
+          "answer": "a",
+          "explanation": "« a » est une forme de l’auxiliaire « avoir », conjugué au présent de l’indicatif, à la 3ème personne du singulier. On peut le remplacer par « avait » : « Sandrine avait oublié son sac »."
+        },
+        {
+          "text": " oublié son sac "
+        },
+        {
+          "gap": "s1g2",
+          "answer": "à",
+          "explanation": "« à » est une préposition. On ne peut pas la remplacer par « avait » : « son sac avait la maison » serait incorrect."
+        },
+        {
+          "text": " la maison."
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "segments": [
+        {
+          "text": "Le train "
+        },
+        {
+          "gap": "s2g1",
+          "answer": "a",
+          "explanation": "« a » est la forme conjuguée de l’auxiliaire « avoir », au présent de l’indicatif. Le remplacement par « avait » est possible : « Le train avait commencé à ralentir »."
+        },
+        {
+          "text": " commencé "
+        },
+        {
+          "gap": "s2g2",
+          "answer": "à",
+          "explanation": "« à » est une préposition placée devant le verbe à l’infinitif « ralentir ». Le remplacement par « avait » est impossible."
+        },
+        {
+          "text": " ralentir "
+        },
+        {
+          "gap": "s2g3",
+          "answer": "à",
+          "explanation": "« à » est une préposition introduisant une indication de lieu : « à l’approche de la gare »."
+        },
+        {
+          "text": " l’approche de la gare."
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "segments": [
+        {
+          "gap": "s3g1",
+          "answer": "À",
+          "explanation": "« À » est une préposition introduisant une indication de temps. On ne peut pas la remplacer par « avait »."
+        },
+        {
+          "text": " quelle heure "
+        },
+        {
+          "gap": "s3g2",
+          "answer": "a",
+          "explanation": "« a » est une forme de l’auxiliaire « avoir ». On peut dire : « À quelle heure avait-il rendez-vous ? »."
+        },
+        {
+          "text": "-t-il rendez-vous ?"
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "segments": [
+        {
+          "text": "Tu as pensé "
+        },
+        {
+          "gap": "s4g1",
+          "answer": "à",
+          "explanation": "« à » est une préposition placée devant le verbe à l’infinitif « prévenir ». On ne peut pas la remplacer par « avait »."
+        },
+        {
+          "text": " prévenir ton collègue qu’il "
+        },
+        {
+          "gap": "s4g2",
+          "answer": "a",
+          "explanation": "« a » est la forme conjuguée de l’auxiliaire « avoir » au present de l’indicatif. On peut le remplacer par « avait » : « qu’il avait une réunion »."
+        },
+        {
+          "text": " une réunion "
+        },
+        {
+          "gap": "s4g3",
+          "answer": "à",
+          "explanation": "« à » est une préposition introduisant l’heure de la réunion. Le remplacement par « avait » est impossible."
+        },
+        {
+          "text": " quinze heures ?"
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "segments": [
+        {
+          "text": "Elle avait déjà commencé "
+        },
+        {
+          "gap": "s5g1",
+          "answer": "à",
+          "explanation": "« à » est une préposition placée devant l’infinitif « préparer ». Le remplacement par « avait » est impossible."
+        },
+        {
+          "text": " préparer le repas quand son frère "
+        },
+        {
+          "gap": "s5g2",
+          "answer": "a",
+          "explanation": "« a » est l’auxiliaire « avoir », conjugué au présent de l’indicatif. On peut le remplacer par « avait » : « son frère avait téléphoné »."
+        },
+        {
+          "text": " téléphoné pour annuler sa venue."
+        }
+      ]
+    }
+  ]
+}

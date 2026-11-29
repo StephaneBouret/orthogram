@@ -1,0 +1,13 @@
+{% for sentence in entity.instance.sentences %}
+    <section class="mb-4" data-sentence="{{ sentence.id }}">
+        <h3>Phrase {{ loop.index }}</h3>
+        <p style="white-space: pre-wrap" class="training-blanks">{% set n = 0 %}{% for part in sentence.segments %}{% if part.gap is defined %}{% set n = n + 1 %}<span class="badge badge-secondary" data-gap="{{ part.gap }}">Trou {{ n }}</span>{% else %}{{ part.text }}{% endif %}{% endfor %}</p>
+        <h4>Phrase corrigée</h4>
+        <p style="white-space: pre-wrap" class="training-correction">{% for part in sentence.segments %}{% if part.gap is defined %}<strong data-gap="{{ part.gap }}">{{ part.answer }}</strong>{% else %}{{ part.text }}{% endif %}{% endfor %}</p>
+        <ol>
+            {% for part in sentence.segments|filter(part => part.gap is defined) %}
+                <li data-gap="{{ part.gap }}"><strong>{{ part.answer }}</strong> — <span style="white-space: pre-wrap">{{ part.explanation }}</span></li>
+            {% endfor %}
+        </ol>
+    </section>
+{% endfor %}

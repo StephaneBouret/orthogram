@@ -1,0 +1,28 @@
+{% block fill_blanks_sentence_widget %}
+    {{ form_widget(form.id) }}
+    {{ form_errors(form.segments) }}
+    <div class="col-12" data-training-segments
+         data-next="{{ form.segments|length ? max(form.segments.children|keys) + 1 : 0 }}"
+         data-prototype="{{ form_widget(form.segments.vars.prototype)|e('html_attr') }}">
+        <div data-items>
+            {% for part in form.segments %}{{ form_widget(part) }}{% endfor %}
+        </div>
+        <button type="button" class="btn btn-secondary" data-add-part="text">Ajouter du texte</button>
+        <button type="button" class="btn btn-secondary" data-add-part="gap">Ajouter un trou</button>
+    </div>
+    {% do form.segments.setRendered() %}
+{% endblock %}
+
+{% block fill_blanks_segment_widget %}
+    <fieldset class="border rounded p-3 mb-2" data-training-part>
+        {{ form_errors(form) }}
+        {{ form_widget(form.gap) }}
+        {{ form_row(form.kind) }}
+        <div data-kind="text" {% if form.kind.vars.value == 'gap' %}hidden{% endif %}>{{ form_row(form.text) }}</div>
+        <div data-kind="gap" {% if form.kind.vars.value != 'gap' %}hidden{% endif %}>
+            {{ form_row(form.answer) }}
+            {{ form_row(form.explanation) }}
+        </div>
+        <button type="button" class="btn btn-link text-danger" data-remove-part>Retirer ce segment</button>
+    </fieldset>
+{% endblock %}
