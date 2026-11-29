@@ -25,14 +25,21 @@ final class TrainingExerciseRepository extends ServiceEntityRepository
             ->getQuery()->getArrayResult();
     }
 
-    /** @return list<array{sectionName: string, title: string}> */
+    /** @return list<array{id: int, sectionName: string, title: string}> */
     public function publishedTitles(string $sectionId): array
     {
         return $this->publishedInProgram()
-            ->select('s.name AS sectionName, e.title')
+            ->select('e.id, s.name AS sectionName, e.title')
             ->andWhere('s.id = :sectionId')->setParameter('sectionId', $sectionId)
             ->orderBy('e.position', 'ASC')->addOrderBy('e.id', 'ASC')
             ->getQuery()->getArrayResult();
+    }
+
+    public function publishedExercise(string $id): ?TrainingExercise
+    {
+        return $this->publishedInProgram()->addSelect('s')
+            ->andWhere('e.id = :id')->setParameter('id', $id)
+            ->getQuery()->getOneOrNullResult();
     }
 
     private function publishedInProgram(): QueryBuilder

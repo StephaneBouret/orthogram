@@ -8,6 +8,7 @@ use App\Entity\Program;
 use App\Entity\Sections;
 use App\Entity\TrainingExercise;
 use App\Enum\CourseContentType;
+use App\Services\FillBlanksDocument;
 use App\Tests\Support\QuizPlayerFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
@@ -157,7 +158,9 @@ final class TrainingControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextSame('h1', 'Premier');
         self::assertSame(['Premier titre <em>brut</em>', 'À égalité', 'En dernier'], $page->filter('main .list-group-item')->extract(['_text']));
-        self::assertSelectorNotExists('main .list-group :is(a, button, em, input)');
+        self::assertSelectorCount(3, 'main .list-group a[href]');
+        self::assertSelectorExists('main .list-group a[href="/entrainement/exercices/'.$earlier->getId().'"]');
+        self::assertSelectorNotExists('main .list-group :is(button, em, input)');
         self::assertStringNotContainsString('secrète', $this->client->getResponse()->getContent());
         self::assertSelectorExists('.navbar a.active[aria-current="page"][href="/entrainement"]');
         $this->client->click($page->filter('.breadcrumb')->selectLink('Exercices interactifs')->link());
@@ -179,6 +182,130 @@ final class TrainingControllerTest extends WebTestCase
         self::assertSame(['Même position', 'Dernier'], $page->filter('.results-module h2')->extract(['_text']));
         $this->client->click($moduleLink);
         self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testPlayCorrectAndRetryWithARealForm(): void
+    {
+        $this->loginWithoutPurchase();
+        $section = $this->section($this->program('formation-en-orthographe'), 'Module 1', 1);
+        $source = FillBlanksDocument::read(file_get_contents(__DIR__.'/../Fixtures/TrainingExercise/orthogram-module-1-a-et-a.json'));
+        $exercise = $this->exercise($section, 'Distinguer « a » et « à »', 1);
+        $exercise->setSentences($source['sentences']);
+        $exercise->setInstruction($source['instruction']);
+        $this->em->flush();
+
+        $module = $this->client->request('GET', '/entrainement/exercices/modules/'.$section->getId());
+        $page = $this->client->click($module->selectLink($exercise->getTitle())->link());
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextSame('h1', $exercise->getTitle());
+        self::assertSelectorTextSame('main .results-muted', $source['instruction']);
+        self::assertSelectorExists('.navbar a.active[href="/entrainement"]');
+        self::assertSame(['Entraînement', 'Exercices interactifs', 'Module 1'], $page->filter('main .breadcrumb a')->extract(['_text']));
+        self::assertSelectorCount(12, '.training-gap');
+        $form = $page->selectButton('Vérifier mes réponses')->form();
+        foreach ($source['sentences'] as $i => $sentence) {
+            $n = 0;
+            foreach ($sentence['segments'] as $part) {
+                if (!isset($part['gap'])) {
+                    continue;
+                }
+                $field = $page->filter('[data-gap="'.$part['gap'].'"]');
+                self::assertSame('Phrase '.($i + 1).', trou '.++$n, $field->attr('aria-label'));
+                self::assertStringNotContainsString($part['explanation'], $page->text());
+                $form[$field->attr('name')] = match ($part['gap']) {
+                    's2g3' => 'a', 's3g1' => 'à', default => $part['answer'],
+                };
+            }
+        }
+        self::assertStringStartsWith('-t-il', $page->filter('[data-gap="s3g2"]')->getNode(0)->nextSibling->textContent);
+        $result = $this->client->submit($form);
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextSame('#training-score', '11 réponses justes sur 12');
+        self::assertSelectorCount(1, '.training-error');
+        self::assertSelectorTextContains('.training-error[data-gap="s2g3"]', 'Trou 3 · Réponse incorrecte');
+        self::assertSelectorCount(5, 'details');
+        foreach ($source['sentences'] as $sentence) {
+            foreach ($sentence['segments'] as $part) {
+                if (isset($part['gap'])) {
+                    self::assertSelectorTextContains('details li[data-gap="'.$part['gap'].'"]', $part['explanation']);
+                }
+            }
+        }
+        self::assertSame(0, $result->selectLink('Revoir le cours')->count());
+        $retry = $this->client->click($result->selectLink('Refaire l’exercice')->link());
+        self::assertSelectorCount(12, '.training-gap');
+        self::assertSelectorNotExists('.training-gap[value]:not([value=""])');
+        $form[$page->filter('[data-gap="s2g3"]')->attr('name')] = 'à';
+        $this->client->submit($form);
+        self::assertSelectorTextSame('#training-score', '12 réponses justes sur 12');
+        self::assertSelectorCount(5, 'details');
+        $submitted = $form->getPhpValues();
+        unset($submitted['form']['g_'.bin2hex('s2g3')]);
+        $this->client->request('POST', $form->getUri(), $submitted);
+        self::assertSelectorTextSame('#training-score', '11 réponses justes sur 12');
+        self::assertSelectorCount(1, '.training-error');
+        self::assertSelectorTextContains('.training-error[data-gap="s2g3"]', 'Trou 3 · Sans réponse');
+        $this->client->submit($retry->selectButton('Vérifier mes réponses')->form());
+        self::assertSelectorTextSame('#training-score', '0 réponse juste sur 12');
+        self::assertSelectorCount(12, '.training-error');
+        self::assertSelectorTextContains('.training-error[data-gap="s2g3"]', 'Sans réponse');
+        foreach (['lesson', 'quiz_attempt', 'exercice_attempt'] as $table) {
+            self::assertSame(0, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM '.$table));
+        }
+    }
+
+    public function testPlayerRequiresLoginCurrentPublicationAndValidCsrf(): void
+    {
+        $section = $this->section($this->program('formation-en-orthographe'), 'Module', 0);
+        $exercise = $this->exercise($section, 'Exercice', 0);
+        $other = $this->exercise($this->section($this->program('autre'), 'Autre', 0), 'Hors programme', 0);
+        $this->em->flush();
+        $url = '/entrainement/exercices/'.$exercise->getId();
+        foreach (['GET', 'POST'] as $method) {
+            $this->client->request($method, $url);
+            self::assertResponseRedirects('http://localhost/login');
+        }
+        $this->loginWithoutPurchase();
+        foreach (['GET', 'POST'] as $method) {
+            $this->client->request($method, '/entrainement/exercices/'.$other->getId());
+            self::assertResponseStatusCodeSame(404);
+        }
+        $page = $this->client->request('GET', $url);
+        self::assertStringNotContainsString('réponse secrète', $this->client->getResponse()->getContent());
+        $form = $page->selectButton('Vérifier mes réponses')->form();
+        $this->client->request('POST', $url, ['form' => ['_token' => 'invalide']]);
+        self::assertResponseStatusCodeSame(403);
+        $this->client->request('POST', $url);
+        self::assertResponseStatusCodeSame(403);
+        $this->unpublish($exercise);
+        $this->client->submit($form);
+        self::assertResponseStatusCodeSame(404);
+        $this->client->request('GET', $url);
+        self::assertResponseStatusCodeSame(404);
+    }
+
+    public function testRevisionLinkUsesCoursePublicationAndReadingRights(): void
+    {
+        $this->loginWithoutPurchase();
+        $section = $this->section($this->program('formation-en-orthographe'), 'module', 0);
+        $course = (new Courses())->setName('Révision')->setSlug('revision')->setSection($section)->setContentType(CourseContentType::Link);
+        $this->em->persist($course);
+        $exercise = $this->exercise($section, 'Exercice', 0);
+        $exercise->setRevisionCourse($course);
+        $this->em->flush();
+        foreach ([[false, true, 0], [true, true, 1], [true, false, 0]] as [$free, $published, $links]) {
+            $stored = $this->em->find(Courses::class, $course->getId());
+            $stored->setIsFree($free)->setIsPublished($published);
+            $this->em->flush();
+            $page = $this->client->request('GET', '/entrainement/exercices/'.$exercise->getId());
+            $result = $this->client->submit($page->selectButton('Vérifier mes réponses')->form());
+            self::assertResponseIsSuccessful();
+            $link = $result->selectLink('Revoir le cours');
+            self::assertCount($links, $link);
+            if ($links) {
+                self::assertSame('/courses/formation-en-orthographe/module/revision', $link->attr('href'));
+            }
+        }
     }
 
     private function loginWithoutPurchase(): void

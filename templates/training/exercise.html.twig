@@ -1,0 +1,70 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ title }} — Entraînement — Orthogram{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <meta name="turbo-cache-control" content="no-cache">
+    <link rel="stylesheet" href="{{ asset('styles/training.css') }}">
+{% endblock %}
+
+{% block body %}
+    <main class="quiz-results training-exercise container py-4 py-md-5">
+        <nav aria-label="Fil d’Ariane">
+            <ol class="breadcrumb gap-2 mb-2">
+                <li><a href="{{ path('app_training_index') }}">Entraînement</a><span class="ms-2" aria-hidden="true">/</span></li>
+                <li><a href="{{ path('app_training_exercises') }}">Exercices interactifs</a><span class="ms-2" aria-hidden="true">/</span></li>
+                <li><a href="{{ path('app_training_exercises_module', {id: section.id}) }}">{{ section.name }}</a><span class="ms-2" aria-hidden="true">/</span></li>
+                <li class="text-break" aria-current="page">{{ title }}</li>
+            </ol>
+        </nav>
+
+        <h1 class="mb-4">{{ title }}</h1>
+        <turbo-frame id="training-exercise-{{ id }}">
+            {% if result is defined %}
+                <h2 class="h4 mb-3" id="training-score" tabindex="-1" autofocus>{{ result.score }} réponse{{ result.score > 1 ? 's' }} juste{{ result.score > 1 ? 's' }} sur {{ result.total }}</h2>
+                <ol class="results-card training-sentences training-corrections" role="list">
+                    {% for sentence in result.sentences %}
+                        <li>
+                            {% set errors = sentence|filter(part => part.correct is defined and not part.correct) %}
+                            <p class="training-phrase">{% for part in sentence %}{% if part.text is defined %}{{ part.text }}{% else %}<strong{% if not part.correct %} class="training-missed"{% endif %}>{{ part.expected }}</strong>{% endif %}{% endfor %}</p>
+                            {% if errors is empty %}<span class="training-check"><i class="bi bi-check-circle-fill" aria-hidden="true"></i><span class="visually-hidden">Phrase juste</span></span>{% endif %}
+                            {% for part in errors %}
+                                <p class="training-error" data-gap="{{ part.gap }}"><strong>Trou {{ part.number }} · {{ part.entered is same as('') ? 'Sans réponse' : 'Réponse incorrecte' }}</strong>
+                                    {% if part.entered is not same as('') %} — Votre réponse : « {{ part.entered }} »{% endif %}
+                                    — Réponse attendue : « {{ part.expected }} »</p>
+                            {% endfor %}
+                            <details>
+                                <summary>Pourquoi ?<span class="visually-hidden"> Explications de la phrase {{ loop.index }}</span></summary>
+                                <ul class="mt-2">
+                                    {% for part in sentence|filter(part => part.gap is defined) %}
+                                        <li data-gap="{{ part.gap }}"><strong>Trou {{ part.number }} · {{ part.expected }}</strong> — {{ part.explanation }}</li>
+                                    {% endfor %}
+                                </ul>
+                            </details>
+                        </li>
+                    {% endfor %}
+                </ol>
+                <div class="d-flex justify-content-center flex-wrap gap-2 mt-3">
+                    <a class="btn btn-orthogram-primary" href="{{ path('app_training_exercise', {id: id}) }}">Refaire l’exercice</a>
+                    {% if courseUrl is defined %}<a class="btn btn-outline-secondary d-inline-flex align-items-center justify-content-center" href="{{ courseUrl }}" data-turbo-frame="_top">Revoir le cours</a>{% endif %}
+                </div>
+            {% else %}
+                <p class="results-muted mb-3">{{ instruction }}</p>
+                {{ form_start(form, {attr: {autocomplete: 'off', 'data-controller': 'training-input'}}) }}
+                    <ol class="results-card training-sentences" role="list">
+                        {% for sentence in sentences %}
+                            {% set sentenceNumber = loop.index %}
+                            <li class="training-phrase">{% for part in sentence %}{% if part.text is defined %}{{ part.text }}{% else %}{{ form_widget(form[part.field], {attr: {
+                                class: 'training-gap', 'aria-label': 'Phrase ' ~ sentenceNumber ~ ', trou ' ~ part.number,
+                                'data-gap': part.gap, spellcheck: 'false', autocapitalize: 'none',
+                                'data-action': part.initial ? 'input->training-input#capitalize compositionend->training-input#capitalize' : false
+                            }}) }}{% endif %}{% endfor %}</li>
+                        {% endfor %}
+                    </ol>
+                    <div class="text-center mt-3"><button class="btn btn-orthogram-primary" type="submit">Vérifier mes réponses</button></div>
+                {{ form_end(form) }}
+            {% endif %}
+        </turbo-frame>
+    </main>
+{% endblock %}

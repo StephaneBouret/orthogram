@@ -25,9 +25,11 @@
             {% if sections is defined %}<p class="results-muted mb-0">Choisissez un module pour retrouver ses exercices.</p>{% endif %}
         </header>
 
-        {% if titles is defined %}
+        {% if exercises is defined %}
             <ul class="list-group">
-                {% for title in titles %}<li class="list-group-item text-break">{{ title }}</li>{% endfor %}
+                {% for exercise in exercises %}
+                    <li class="list-group-item text-break"><a href="{{ path('app_training_exercise', {id: exercise.id}) }}">{{ exercise.title }}</a></li>
+                {% endfor %}
             </ul>
         {% elseif sections %}
             <div class="results-modules">

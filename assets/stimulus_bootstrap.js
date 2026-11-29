@@ -1,6 +1,7 @@
 import { startStimulusApp } from '@symfony/stimulus-bundle';
 import BackToTopController from './controllers/back_to_top_controller.js';
 import ThemeController from './controllers/theme_controller.js';
+import TrainingInputController from './controllers/training_input_controller.js';
 import ProgramFloatingNavController from './controllers/program_floating_nav_controller.js';
 import ResetPassword from './controllers/reset_password_controller.js';
 import TogglePasswordController from './controllers/toggle_password_controller.js';
@@ -32,6 +33,7 @@ app.register('result-chart', ResultChartController);
 // app.register('some_controller_name', SomeImportedController);
 app.register('back-to-top', BackToTopController);
 app.register('theme', ThemeController);
+app.register('training-input', TrainingInputController);
 app.register('program-floating-nav', ProgramFloatingNavController);
 app.register('reset-password', ResetPassword);
 app.register('toggle-password', TogglePasswordController);

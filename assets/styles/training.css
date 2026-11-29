@@ -76,3 +76,52 @@ a.training-card:focus-visible {
     color: var(--orthogram-brand);
     -webkit-text-stroke: 1px var(--orthogram-text);
 }
+
+.training-exercise turbo-frame { display: block; }
+.training-exercise #training-score:focus-visible {
+    width: fit-content;
+    outline: 2px solid var(--orthogram-text);
+    outline-offset: 4px;
+    border-radius: .2rem;
+}
+.training-sentences { margin: 0; padding: .25rem clamp(.75rem, 2vw, 1.5rem); list-style: none; }
+.training-sentences > li { position: relative; padding: .9rem 0 .9rem 2.5rem; }
+.training-sentences > li::before {
+    content: counter(list-item);
+    position: absolute;
+    inset: 1rem auto auto 0;
+    width: 1.8rem;
+    line-height: 1.7;
+    text-align: center;
+    font-weight: 700;
+    border-radius: .35rem;
+    background: var(--bs-secondary-bg);
+}
+.training-corrections > li + li { border-top: 1px solid var(--orthogram-border); }
+.training-corrections .training-phrase { padding-inline-end: 1.6rem; font-weight: 600; }
+.training-check { position: absolute; inset: 1rem 0 auto auto; color: var(--results-up); }
+.training-missed { text-decoration: underline .18em var(--orthogram-brand); text-underline-offset: .2em; }
+.training-phrase { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 2; margin: 0; }
+.training-phrase .training-gap {
+    display: inline-block;
+    width: 6ch;
+    min-width: 3.5rem;
+    max-width: 100%;
+    padding: .16rem .4rem;
+    vertical-align: baseline;
+    line-height: 1.5;
+    text-align: center;
+}
+.training-gap:focus-visible, .training-exercise summary:focus-visible {
+    outline: 2px solid var(--orthogram-text);
+    outline-offset: 2px;
+}
+@supports (field-sizing: content) {
+    .training-phrase .training-gap {
+        field-sizing: content;
+        width: auto;
+        max-width: min(100%, 28ch);
+    }
+}
+.training-sentences summary { color: var(--orthogram-text); width: fit-content; text-decoration: underline; }
+.training-error { color: var(--results-down); margin: .35rem 0; }
