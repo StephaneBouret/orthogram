@@ -7,6 +7,7 @@ use App\Entity\Exercice;
 use App\Entity\Program;
 use App\Entity\Sections;
 use App\Entity\TrainingExercise;
+use App\Entity\User;
 use App\Enum\CourseContentType;
 use App\Services\FillBlanksDocument;
 use App\Tests\Support\QuizPlayerFactory;
@@ -186,7 +187,7 @@ final class TrainingControllerTest extends WebTestCase
 
     public function testPlayCorrectAndRetryWithARealForm(): void
     {
-        $this->loginWithoutPurchase();
+        $user = $this->loginWithoutPurchase();
         $section = $this->section($this->program('formation-en-orthographe'), 'Module 1', 1);
         $source = FillBlanksDocument::read(file_get_contents(__DIR__.'/../Fixtures/TrainingExercise/orthogram-module-1-a-et-a.json'));
         $exercise = $this->exercise($section, 'Distinguer « a » et « à »', 1);
@@ -202,7 +203,10 @@ final class TrainingControllerTest extends WebTestCase
         self::assertSelectorExists('.navbar a.active[href="/entrainement"]');
         self::assertSame(['Entraînement', 'Exercices interactifs', 'Module 1'], $page->filter('main .breadcrumb a')->extract(['_text']));
         self::assertSelectorCount(12, '.training-gap');
+        $connection = $this->em->getConnection();
+        self::assertSame(0, (int) $connection->fetchOne('SELECT COUNT(*) FROM training_exercise_attempt'));
         $form = $page->selectButton('Vérifier mes réponses')->form();
+        $correctAnswers = [];
         foreach ($source['sentences'] as $i => $sentence) {
             $n = 0;
             foreach ($sentence['segments'] as $part) {
@@ -212,6 +216,7 @@ final class TrainingControllerTest extends WebTestCase
                 $field = $page->filter('[data-gap="'.$part['gap'].'"]');
                 self::assertSame('Phrase '.($i + 1).', trou '.++$n, $field->attr('aria-label'));
                 self::assertStringNotContainsString($part['explanation'], $page->text());
+                $correctAnswers[$field->attr('name')] = $part['answer'];
                 $form[$field->attr('name')] = match ($part['gap']) {
                     's2g3' => 'a', 's3g1' => 'à', default => $part['answer'],
                 };
@@ -232,26 +237,115 @@ final class TrainingControllerTest extends WebTestCase
             }
         }
         self::assertSame(0, $result->selectLink('Revoir le cours')->count());
+        $this->client->submit($form);
+        self::assertSelectorTextSame('#training-score', '11 réponses justes sur 12');
+        $this->client->submit($form, $correctAnswers);
+        self::assertResponseStatusCodeSame(409);
+        self::assertSelectorTextContains('[role="alert"]', 'Cette copie a déjà été vérifiée');
+        $this->client->setServerParameter('HTTP_TURBO_FRAME', 'training-exercise-'.$exercise->getId());
         $retry = $this->client->click($result->selectLink('Refaire l’exercice')->link());
         self::assertSelectorCount(12, '.training-gap');
         self::assertSelectorNotExists('.training-gap[value]:not([value=""])');
-        $form[$page->filter('[data-gap="s2g3"]')->attr('name')] = 'à';
-        $this->client->submit($form);
+        self::assertSame(1, (int) $connection->fetchOne('SELECT COUNT(*) FROM training_exercise_attempt'));
+        $perfect = $retry->selectButton('Vérifier mes réponses')->form($correctAnswers);
+        $result = $this->client->submit($perfect);
         self::assertSelectorTextSame('#training-score', '12 réponses justes sur 12');
+        self::assertSelectorExists('turbo-frame#training-exercise-'.$exercise->getId().' #training-score');
         self::assertSelectorCount(5, 'details');
-        $submitted = $form->getPhpValues();
+        $rows = $connection->fetchAllAssociative('SELECT user_id, exercise_id, score, total, submitted_at FROM training_exercise_attempt ORDER BY score');
+        self::assertSame([11, 12], array_map('intval', array_column($rows, 'score')));
+        foreach ($rows as $row) {
+            self::assertSame($user->getId(), (int) $row['user_id']);
+            self::assertSame($exercise->getId(), (int) $row['exercise_id']);
+            self::assertSame(12, (int) $row['total']);
+            self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/D', $row['submitted_at']);
+        }
+        $again = $this->client->click($result->selectLink('Refaire l’exercice')->link());
+        $result = $this->client->submit($again->selectButton('Vérifier mes réponses')->form($correctAnswers));
+        self::assertSelectorTextSame('#training-score', '12 réponses justes sur 12');
+        self::assertSame(2, (int) $connection->fetchOne('SELECT COUNT(*) FROM training_exercise_attempt WHERE score = 12 AND total = 12'));
+        $again = $this->client->click($result->selectLink('Refaire l’exercice')->link());
+        $submitted = $again->selectButton('Vérifier mes réponses')->form($correctAnswers)->getPhpValues();
         unset($submitted['form']['g_'.bin2hex('s2g3')]);
         $this->client->request('POST', $form->getUri(), $submitted);
         self::assertSelectorTextSame('#training-score', '11 réponses justes sur 12');
         self::assertSelectorCount(1, '.training-error');
         self::assertSelectorTextContains('.training-error[data-gap="s2g3"]', 'Trou 3 · Sans réponse');
-        $this->client->submit($retry->selectButton('Vérifier mes réponses')->form());
+        $blank = $this->client->request('GET', $form->getUri());
+        $this->client->submit($blank->selectButton('Vérifier mes réponses')->form());
         self::assertSelectorTextSame('#training-score', '0 réponse juste sur 12');
         self::assertSelectorCount(12, '.training-error');
         self::assertSelectorTextContains('.training-error[data-gap="s2g3"]', 'Sans réponse');
+        self::assertSame(5, (int) $connection->fetchOne('SELECT COUNT(*) FROM training_exercise_attempt'));
+        self::assertSame(1, (int) $connection->fetchOne('SELECT COUNT(*) FROM training_exercise_attempt WHERE score = 0 AND total = 12'));
         foreach (['lesson', 'quiz_attempt', 'exercice_attempt'] as $table) {
             self::assertSame(0, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM '.$table));
         }
+    }
+
+    public function testAnEditedWorksheetMustBeReopenedAndHistoricalTotalsAreKept(): void
+    {
+        $this->loginWithoutPurchase();
+        $section = $this->section($this->program('formation-en-orthographe'), 'Module 1', 1);
+        $exercise = $this->exercise($section, 'Révision', 1);
+        $source = FillBlanksDocument::read(file_get_contents(__DIR__.'/../Fixtures/TrainingExercise/orthogram-module-1-a-et-a.json'));
+        $exercise->setSentences($source['sentences']);
+        $this->em->flush();
+        $url = '/entrainement/exercices/'.$exercise->getId();
+        $frame = 'training-exercise-'.$exercise->getId();
+        $this->client->setServerParameter('HTTP_TURBO_FRAME', $frame);
+        $page = $this->client->request('GET', $url);
+        $result = $this->client->submit($page->selectButton('Vérifier mes réponses')->form());
+        $page = $this->client->click($result->selectLink('Refaire l’exercice')->link());
+        $sentences = $source['sentences'];
+        array_pop($sentences);
+        foreach (['segments', 'answer', 'text'] as $change) {
+            $form = $page->selectButton('Vérifier mes réponses')->form();
+            if ('answer' === $change) {
+                $sentences[0]['segments'][1]['answer'] = 'autre';
+            } elseif ('text' === $change) {
+                $sentences[0]['segments'][0]['text'] .= ' (modifié)';
+            }
+            $this->em->find(TrainingExercise::class, $exercise->getId())->setSentences($sentences);
+            $this->em->flush();
+            $notice = $this->client->submit($form);
+            self::assertResponseStatusCodeSame(409);
+            self::assertSelectorTextContains('turbo-frame#'.$frame.' [role="alert"]', 'Rouvrez l’exercice');
+            self::assertSelectorNotExists('#training-score');
+            self::assertSame(1, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM training_exercise_attempt'));
+            $page = $this->client->click($notice->selectLink('Rouvrir l’exercice')->link());
+            self::assertResponseIsSuccessful();
+            self::assertSelectorCount(10, '.training-gap');
+        }
+        $sentences[0]['segments'][1]['explanation'] = 'Explication révisée par Caro.';
+        $this->em->find(TrainingExercise::class, $exercise->getId())->setSentences($sentences);
+        $this->em->flush();
+        $this->client->submit($page->selectButton('Vérifier mes réponses')->form());
+        self::assertSelectorTextSame('#training-score', '0 réponse juste sur 10');
+        self::assertSelectorTextContains('details', 'Explication révisée par Caro.');
+        self::assertSame([10, 12], array_map('intval', $this->em->getConnection()->fetchFirstColumn('SELECT total FROM training_exercise_attempt ORDER BY total')));
+    }
+
+    public function testCopyIdentifiersAreBoundToTheirExerciseAndLearner(): void
+    {
+        $this->loginWithoutPurchase();
+        $section = $this->section($this->program('formation-en-orthographe'), 'Module', 0);
+        $one = $this->exercise($section, 'Un', 0);
+        $two = $this->exercise($section, 'Deux', 1);
+        $otherUser = QuizPlayerFactory::user('autre@example.test')->setRoles([]);
+        $this->em->persist($otherUser);
+        $this->em->flush();
+        $url = '/entrainement/exercices/';
+        $page = $this->client->request('GET', $url.$one->getId());
+        $token = $page->selectButton('Vérifier mes réponses')->form()['form[submission]']->getValue();
+        $page = $this->client->request('GET', $url.$two->getId());
+        $this->client->submit($page->selectButton('Vérifier mes réponses')->form(['form[submission]' => $token]));
+        self::assertResponseStatusCodeSame(409);
+        $this->client->loginUser($otherUser);
+        $page = $this->client->request('GET', $url.$one->getId());
+        $this->client->submit($page->selectButton('Vérifier mes réponses')->form(['form[submission]' => $token]));
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame(0, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM training_exercise_attempt'));
     }
 
     public function testPlayerRequiresLoginCurrentPublicationAndValidCsrf(): void
@@ -282,6 +376,7 @@ final class TrainingControllerTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
         $this->client->request('GET', $url);
         self::assertResponseStatusCodeSame(404);
+        self::assertSame(0, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM training_exercise_attempt'));
     }
 
     public function testRevisionLinkUsesCoursePublicationAndReadingRights(): void
@@ -308,12 +403,14 @@ final class TrainingControllerTest extends WebTestCase
         }
     }
 
-    private function loginWithoutPurchase(): void
+    private function loginWithoutPurchase(): User
     {
         $user = QuizPlayerFactory::user('training@example.test')->setRoles([]);
         $this->em->persist($user);
         $this->em->flush();
         $this->client->loginUser($user);
+
+        return $user;
     }
 
     private function program(string $slug): Program

@@ -4,6 +4,8 @@ namespace App\Repository;
 
 use App\Entity\TrainingExercise;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -35,11 +37,16 @@ final class TrainingExerciseRepository extends ServiceEntityRepository
             ->getQuery()->getArrayResult();
     }
 
-    public function publishedExercise(string $id): ?TrainingExercise
+    public function publishedExercise(string $id, bool $lockForGrading = false): ?TrainingExercise
     {
-        return $this->publishedInProgram()->addSelect('s')
+        $query = $this->publishedInProgram()->addSelect('s')
             ->andWhere('e.id = :id')->setParameter('id', $id)
-            ->getQuery()->getOneOrNullResult();
+            ->getQuery();
+        if ($lockForGrading) {
+            $query->setLockMode(LockMode::PESSIMISTIC_READ)->setHint(Query::HINT_REFRESH, true);
+        }
+
+        return $query->getOneOrNullResult();
     }
 
     private function publishedInProgram(): QueryBuilder

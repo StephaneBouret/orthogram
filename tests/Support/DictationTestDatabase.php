@@ -33,7 +33,7 @@ final class DictationTestDatabase
 
     public function __construct(?string $existingWorkerDatabase = null, string $recipe = 'dictation_2a')
     {
-        if (!in_array($recipe, ['dictation_2a', 'module2', 'module3', 'editorial'], true)) {
+        if (!in_array($recipe, ['dictation_2a', 'module2', 'module3', 'editorial', 'training_2d'], true)) {
             throw new \LogicException('Recette inconnue.');
         }
         $this->name = $existingWorkerDatabase ?? 'orthogram_'.$recipe.'_'.bin2hex(random_bytes(8)).'_test';
@@ -108,12 +108,12 @@ final class DictationTestDatabase
         }
     }
 
-    public function migration(Connection $connection, bool $up): void
+    /** @param list<string> $versions */
+    public function migration(Connection $connection, bool $up, array $versions = ['Version20261016120000', 'Version20261016180000', 'Version20261017180000']): void
     {
         if ($connection->getDatabase() !== $this->name) {
             throw new \LogicException('Migration autorisée uniquement sur la base isolée.');
         }
-        $versions = ['Version20261016120000', 'Version20261016180000', 'Version20261017180000'];
         foreach ($up ? $versions : array_reverse($versions) as $name) {
             require_once dirname(__DIR__, 2).'/migrations/'.$name.'.php';
             $migration = (new DbalMigrationFactory($connection, new NullLogger()))->createVersion('DoctrineMigrations\\'.$name);

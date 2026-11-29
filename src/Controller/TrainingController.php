@@ -2,14 +2,19 @@
 
 namespace App\Controller;
 
+use App\Entity\User;
 use App\Repository\TrainingExerciseRepository;
 use App\Security\Voter\CourseVoter;
 use App\Services\FillBlanksPlayer;
+use App\Services\TrainingExerciseSubmission;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[IsGranted('ROLE_USER')]
@@ -42,13 +47,25 @@ final class TrainingController extends AbstractController
     }
 
     #[Route('/entrainement/exercices/{id}', name: 'app_training_exercise', requirements: ['id' => '\d+'], methods: ['GET', 'POST'])]
-    public function exercise(string $id, Request $request, TrainingExerciseRepository $exercises, FillBlanksPlayer $player): Response
-    {
+    public function exercise(
+        string $id,
+        Request $request,
+        #[CurrentUser] User $user,
+        TrainingExerciseRepository $exercises,
+        FillBlanksPlayer $player,
+        TrainingExerciseSubmission $submissions,
+    ): Response {
         $exercise = $exercises->publishedExercise($id) ?? throw $this->createNotFoundException('Exercice introuvable.');
         $worksheet = $player->worksheet($exercise->getSentences());
         $builder = $this->createFormBuilder(null, [
             'csrf_token_id' => 'training_exercise_'.$id,
+            // Removed gaps from an older form must reach the version check.
+            'allow_extra_fields' => true,
             'action' => $this->generateUrl('app_training_exercise', ['id' => $id]),
+        ]);
+        $builder->add('submission', HiddenType::class, [
+            'mapped' => false,
+            'data' => $request->isMethod('GET') ? $submissions->open($user, $exercise) : null,
         ]);
         foreach ($worksheet as $sentence) {
             foreach ($sentence as $part) {
@@ -62,11 +79,19 @@ final class TrainingController extends AbstractController
             'id' => $id, 'title' => $exercise->getTitle(), 'instruction' => $exercise->getInstruction(),
             'section' => $exercise->getSection(),
         ];
+        $response = new Response(headers: ['Cache-Control' => 'private, no-store']);
         if ($request->isMethod('POST')) {
             if (!$form->isSubmitted() || !$form->isValid()) {
                 throw $this->createAccessDeniedException('Formulaire invalide. Rouvrez l’exercice pour réessayer.');
             }
-            $view['result'] = $player->correct($exercise->getSentences(), $form->getData());
+            try {
+                $view['result'] = $submissions->submit($user, $id, $form->get('submission')->getData() ?? '', $form->getData());
+            } catch (ConflictHttpException $conflict) {
+                $view['notice'] = $conflict->getMessage();
+                $response->setStatusCode(Response::HTTP_CONFLICT);
+
+                return $this->render('training/exercise.html.twig', $view, $response);
+            }
             $course = $exercise->getRevisionCourse();
             if ($course?->isPublished() && $this->isGranted(CourseVoter::VIEW, $course)) {
                 $view['courseUrl'] = $this->generateUrl('app_course_show', [
@@ -78,6 +103,6 @@ final class TrainingController extends AbstractController
             $view += ['sentences' => $worksheet, 'form' => $form->createView()];
         }
 
-        return $this->render('training/exercise.html.twig', $view, new Response(headers: ['Cache-Control' => 'private, no-store']));
+        return $this->render('training/exercise.html.twig', $view, $response);
     }
 }

@@ -28,7 +28,7 @@
         {% if exercises is defined %}
             <ul class="list-group">
                 {% for exercise in exercises %}
-                    <li class="list-group-item text-break"><a href="{{ path('app_training_exercise', {id: exercise.id}) }}">{{ exercise.title }}</a></li>
+                    <li class="list-group-item text-break"><a href="{{ path('app_training_exercise', {id: exercise.id}) }}" data-turbo-prefetch="false">{{ exercise.title }}</a></li>
                 {% endfor %}
             </ul>
         {% elseif sections %}

@@ -21,7 +21,10 @@
 
         <h1 class="mb-4">{{ title }}</h1>
         <turbo-frame id="training-exercise-{{ id }}">
-            {% if result is defined %}
+            {% if notice is defined %}
+                <p role="alert" tabindex="-1" autofocus>{{ notice }}</p>
+                <a class="btn btn-orthogram-primary" data-turbo-prefetch="false" href="{{ path('app_training_exercise', {id: id}) }}">Rouvrir l’exercice</a>
+            {% elseif result is defined %}
                 <h2 class="h4 mb-3" id="training-score" tabindex="-1" autofocus>{{ result.score }} réponse{{ result.score > 1 ? 's' }} juste{{ result.score > 1 ? 's' }} sur {{ result.total }}</h2>
                 <ol class="results-card training-sentences training-corrections" role="list">
                     {% for sentence in result.sentences %}
@@ -46,7 +49,7 @@
                     {% endfor %}
                 </ol>
                 <div class="d-flex justify-content-center flex-wrap gap-2 mt-3">
-                    <a class="btn btn-orthogram-primary" href="{{ path('app_training_exercise', {id: id}) }}">Refaire l’exercice</a>
+                    <a class="btn btn-orthogram-primary" data-turbo-prefetch="false" href="{{ path('app_training_exercise', {id: id}) }}">Refaire l’exercice</a>
                     {% if courseUrl is defined %}<a class="btn btn-outline-secondary d-inline-flex align-items-center justify-content-center" href="{{ courseUrl }}" data-turbo-frame="_top">Revoir le cours</a>{% endif %}
                 </div>
             {% else %}
