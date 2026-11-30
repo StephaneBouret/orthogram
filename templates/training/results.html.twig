@@ -1,0 +1,88 @@
+{% extends 'base.html.twig' %}
+
+{% set overviewTitle = 'Mes résultats d’entraînement' %}
+{% block title %}{{ module is defined ? module.name ~ ' — ' : '' }}{{ overviewTitle }} — Orthogram{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <meta name="turbo-cache-control" content="no-cache">
+{% endblock %}
+
+{% block body %}
+    <main class="quiz-results container py-4 py-md-5">
+        <nav aria-label="Fil d’Ariane">
+            <ol class="breadcrumb gap-2 mb-2">
+                <li><a href="{{ path('app_training_index') }}">Entraînement</a><span class="ms-2" aria-hidden="true">/</span></li>
+                {% if module is defined %}
+                    <li><a href="{{ path('app_training_results') }}">{{ overviewTitle }}</a><span class="ms-2" aria-hidden="true">/</span></li>
+                    <li aria-current="page">{{ module.name }}</li>
+                {% else %}
+                    <li aria-current="page">{{ overviewTitle }}</li>
+                {% endif %}
+            </ol>
+        </nav>
+
+        {% if module is not defined %}
+            <header class="mb-4">
+                <h1 class="mb-2">{{ overviewTitle }}</h1>
+                {% if modules %}
+                    <p class="results-muted mb-0">Choisissez un module pour retrouver vos exercices et leurs résultats.</p>
+                {% endif %}
+            </header>
+            {% if modules|filter(m => m.practiced > 0) is empty %}
+                <div class="results-card mb-3">
+                    <p>Vous n’avez encore aucune tentative d’entraînement.</p>
+                    <a href="{{ path('app_training_exercises') }}">Découvrir les exercices</a>
+                </div>
+            {% endif %}
+            {% if modules %}
+                <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+                    {% for section in modules %}
+                        <div class="col">
+                            <a class="results-module h-100" href="{{ path('app_training_results_module', {id: section.id}) }}">
+                                <span class="results-module-icons" aria-hidden="true"><i class="bi bi-book"></i><i class="bi bi-arrow-right"></i></span>
+                                <h2 class="h5">{{ section.name }}</h2>
+                                <span class="results-muted">{{ section.practiced }} {{ section.practiced > 1 ? 'exercices pratiqués' : 'exercice pratiqué' }} sur {{ section.total }}</span>
+                                <span class="results-progress" aria-hidden="true"><span style="width: {{ 100 * section.practiced / section.total }}%"></span></span>
+                            </a>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% else %}
+            <h1 class="mb-4">{{ module.name }}</h1>
+            {% if module.exercises %}
+                <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3 align-items-start">
+                    {% for id, exercise in module.exercises %}
+                        {% set latest = exercise.attempts|first %}
+                        {% set count = exercise.attempts|length %}
+                        <div class="col">
+                            <article class="results-card">
+                                <h2 class="h5">{{ exercise.title }}</h2>
+                                <p><span class="visually-hidden">Dernier score </span><strong>{{ latest.score }}/{{ latest.total }}</strong> · {{ count }} tentative{{ count > 1 ? 's' : '' }}</p>
+                                <details>
+                                    <summary>Mon historique<span class="visually-hidden"> pour {{ exercise.title }}</span></summary>
+                                    <ol class="mt-2 mb-0 ps-4">
+                                        {% for attempt in exercise.attempts %}
+                                            <li><time datetime="{{ attempt.submittedAt|date('c', 'UTC') }}">{{ attempt.submittedAt|date('d/m/Y à H:i', 'Europe/Paris') }}</time> · <strong>{{ attempt.score }}/{{ attempt.total }}</strong></li>
+                                        {% endfor %}
+                                    </ol>
+                                </details>
+                                {% if exercise.accessible %}
+                                    <div class="results-actions mt-3">
+                                        <a class="btn btn-outline-secondary" href="{{ path('app_training_exercise', {id: id}) }}" data-turbo-prefetch="false">Refaire l’exercice<span class="visually-hidden"> {{ exercise.title }}</span></a>
+                                    </div>
+                                {% endif %}
+                            </article>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="results-card">
+                    <p>Vous n’avez encore pratiqué aucun exercice de ce module.</p>
+                    <a href="{{ path('app_training_exercises_module', {id: sectionId}) }}">Découvrir les exercices du module</a>
+                </div>
+            {% endif %}
+        {% endif %}
+    </main>
+{% endblock %}

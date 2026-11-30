@@ -54,7 +54,7 @@ final class TrainingControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('.navbar a[href="/login"]');
         self::assertSelectorNotExists('.navbar a[href="/entrainement"]');
-        foreach (['/entrainement/exercices', '/entrainement/exercices/modules/12'] as $url) {
+        foreach (['/entrainement/exercices', '/entrainement/exercices/modules/12', '/entrainement/resultats', '/entrainement/resultats/modules/12'] as $url) {
             $this->client->request('GET', $url);
             self::assertResponseRedirects('http://localhost/login');
         }
@@ -95,9 +95,11 @@ final class TrainingControllerTest extends WebTestCase
         self::assertSame(['Exercices interactifs', 'Dictées de renforcement', 'Mes résultats d’entraînement'],
             $page->filter('main .training-card h2')->extract(['_text']));
         self::assertCount(3, $page->filter('main .training-card [aria-hidden="true"]'));
-        self::assertSelectorCount(2, 'article.training-card');
-        self::assertSelectorCount(1, 'a.training-card');
+        self::assertSelectorCount(1, 'article.training-card');
+        self::assertSelectorTextSame('article.training-card h2', 'Dictées de renforcement');
+        self::assertSelectorCount(2, 'a.training-card');
         self::assertSelectorTextSame('a.training-card[href="/entrainement/exercices"] h2', 'Exercices interactifs');
+        self::assertSelectorTextSame('a.training-card[href="/entrainement/resultats"] h2', 'Mes résultats d’entraînement');
         self::assertSelectorNotExists('main article :is(a, button, input, select, textarea, summary), main [tabindex], main [role="button"], main [role="link"], main [onclick]');
 
         $this->client->click($page->filter('.navbar')->selectLink('Mes résultats')->link());
@@ -118,6 +120,107 @@ final class TrainingControllerTest extends WebTestCase
         self::assertSelectorTextSame('main > p', 'Aucun exercice interactif n’est disponible pour le moment.');
         self::assertSelectorNotExists('.results-module, .results-progress, main [data-course-resume]');
         self::assertSelectorExists('main .breadcrumb a[href="/entrainement"]');
+    }
+
+    public function testEmptyPersonalResultsLinkToCatalogue(): void
+    {
+        $this->loginWithoutPurchase();
+        $home = $this->client->request('GET', '/entrainement');
+        $results = $this->client->click($home->selectLink('Mes résultats d’entraînement')->link());
+        self::assertResponseIsSuccessful();
+        self::assertRouteSame('app_training_results');
+        self::assertTrue($this->client->getResponse()->headers->hasCacheControlDirective('no-store'));
+        self::assertSelectorTextSame('h1', 'Mes résultats d’entraînement');
+        self::assertSelectorTextContains('main', 'Vous n’avez encore aucune tentative');
+        self::assertSelectorNotExists('main article, main details');
+        $this->client->click($results->selectLink('Découvrir les exercices')->link());
+        self::assertResponseIsSuccessful();
+        self::assertRouteSame('app_training_exercises');
+    }
+
+    public function testPersonalResultsRetainHistoricalScoresAndFollowPublication(): void
+    {
+        $learner = $this->loginWithoutPurchase();
+        $other = QuizPlayerFactory::user('autre@example.test')->setRoles([]);
+        $this->em->persist($other);
+        $program = $this->program('formation-en-orthographe');
+        $second = $this->section($program, 'Module B', 2);
+        $first = $this->section($program, 'Module A', 1);
+        $shared = $this->exercise($first, 'Accents', 0);
+        $another = $this->exercise($first, 'Accords', 1);
+        $last = $this->exercise($second, 'Participes', 0);
+        $private = $this->exercise($second, 'Autre élève uniquement', 1);
+        $untried = $this->section($program, 'Module C', 3);
+        $this->exercise($untried, 'Exercice à découvrir', 0);
+        $this->exercise($first, 'Accord inédit', 2);
+        $this->em->flush();
+        $db = $this->em->getConnection();
+        foreach ([
+            [$learner, $shared, '2026-11-28 21:00:00', 11, 12],
+            [$other, $shared, '2026-11-30 13:00:00', 3, 7],
+            [$learner, $shared, '2026-11-29 14:08:00', 4, 8],
+            [$learner, $last, '2026-11-28 12:00:00', 1, 1],
+            [$learner, $another, '2026-11-28 11:00:00', 0, 1],
+            [$other, $private, '2026-11-30 10:00:00', 2, 3],
+        ] as [$user, $exercise, $date, $score, $total]) {
+            $db->insert('training_exercise_attempt', [
+                'id' => bin2hex(random_bytes(16)), 'user_id' => $user->getId(), 'exercise_id' => $exercise->getId(),
+                'submitted_at' => $date, 'score' => $score, 'total' => $total,
+            ]);
+        }
+        $snapshot = 'SELECT * FROM training_exercise_attempt ORDER BY id';
+        $before = $db->fetchAllAssociative($snapshot);
+        $url = '/entrainement/resultats';
+        foreach ([true, false] as $published) {
+            if (!$published) {
+                $this->unpublish($shared);
+            }
+            $results = $this->client->request('GET', $url);
+            self::assertResponseIsSuccessful();
+            self::assertSame(['Module A', 'Module B', 'Module C'], $results->filter('.results-module h2')->extract(['_text']));
+            self::assertSame(['2 exercices pratiqués sur 3', '1 exercice pratiqué sur 2', '0 exercice pratiqué sur 1'],
+                $results->filter('.results-module .results-muted')->extract(['_text']));
+            self::assertSelectorNotExists('main article, main details');
+            $this->client->click($results->selectLink('Module C')->link());
+            self::assertResponseIsSuccessful();
+            self::assertSelectorTextContains('main', 'aucun exercice de ce module');
+            self::assertSelectorExists('main a[href="/entrainement/exercices/modules/'.$untried->getId().'"]');
+            $detail = $this->client->click($results->selectLink('Module B')->link());
+            self::assertSame(['Participes'], $detail->filter('main article h2')->extract(['_text']));
+            $detail = $this->client->click($results->selectLink('Module A')->link());
+            self::assertResponseIsSuccessful();
+            self::assertTrue($this->client->getResponse()->headers->hasCacheControlDirective('no-store'));
+            self::assertSelectorTextSame('h1', 'Module A');
+            self::assertSelectorExists('main .breadcrumb a[href="/entrainement/resultats"]');
+            self::assertSame(['Accents', 'Accords'], $detail->filter('main article h2')->extract(['_text']));
+            $card = $detail->filter('main article')->first();
+            self::assertStringContainsString('4/8 · 2 tentatives', $card->filter('p')->text());
+            self::assertSame(['29/11/2026 à 15:08 · 4/8', '28/11/2026 à 22:00 · 11/12'], $card->filter('details li')->each(static fn ($li) => $li->text()));
+            self::assertCount(0, $card->filter('details[open]'));
+            self::assertCount($published ? 1 : 0, $card->selectLink('Refaire l’exercice'));
+            if ($published) {
+                self::assertSame('/entrainement/exercices/'.$shared->getId(), $card->selectLink('Refaire l’exercice')->attr('href'));
+            }
+        }
+        $this->client->loginUser($other);
+        $results = $this->client->request('GET', $url);
+        self::assertResponseIsSuccessful();
+        $detail = $this->client->click($results->selectLink('Module A')->link());
+        self::assertSame(['Accents'], $detail->filter('main article h2')->extract(['_text']));
+        self::assertSelectorTextContains('main article p', '3/7 · 1 tentative');
+        self::assertSame(['3/7'], $detail->filter('details strong')->extract(['_text']));
+        $detail = $this->client->click($results->selectLink('Module B')->link());
+        self::assertSame(['Autre élève uniquement'], $detail->filter('main article h2')->extract(['_text']));
+        self::assertSame(['2/3'], $detail->filter('details strong')->extract(['_text']));
+        $this->unpublish($private);
+        $this->unpublish($last);
+        $newUser = QuizPlayerFactory::user('sans-historique@example.test')->setRoles([]);
+        $this->em->persist($newUser);
+        $this->em->flush();
+        $this->client->loginUser($newUser);
+        $this->client->request('GET', $url.'/modules/'.$second->getId());
+        self::assertResponseStatusCodeSame(404);
+        self::assertSame($before, $db->fetchAllAssociative($snapshot));
     }
 
     public function testPublishedCatalogueAndDirectAccessFollowPublication(): void
@@ -324,6 +427,11 @@ final class TrainingControllerTest extends WebTestCase
         self::assertSelectorTextSame('#training-score', '0 réponse juste sur 10');
         self::assertSelectorTextContains('details', 'Explication révisée par Caro.');
         self::assertSame([10, 12], array_map('intval', $this->em->getConnection()->fetchFirstColumn('SELECT total FROM training_exercise_attempt ORDER BY total')));
+        $results = $this->client->request('GET', '/entrainement/resultats');
+        self::assertResponseIsSuccessful();
+        $results = $this->client->click($results->selectLink($section->getName())->link());
+        self::assertResponseIsSuccessful();
+        self::assertEqualsCanonicalizing(['0/12', '0/10'], $results->filter('main article details li strong')->extract(['_text']));
     }
 
     public function testCopyIdentifiersAreBoundToTheirExerciseAndLearner(): void

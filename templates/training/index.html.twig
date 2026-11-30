@@ -25,7 +25,7 @@
             {% for card in [
                 {title: 'Exercices interactifs', icon: 'file-text', accent: 'pencil-fill', route: 'app_training_exercises'},
                 {title: 'Dictées de renforcement', icon: 'headphones', accent: 'soundwave'},
-                {title: 'Mes résultats d’entraînement', icon: 'bar-chart-line-fill'}
+                {title: 'Mes résultats d’entraînement', icon: 'bar-chart-line-fill', route: 'app_training_results'}
             ] %}
                 <div class="col">
                     {% set tag = card.route is defined ? 'a' : 'article' %}

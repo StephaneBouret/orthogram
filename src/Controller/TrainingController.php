@@ -26,6 +26,22 @@ final class TrainingController extends AbstractController
         return $this->render('training/index.html.twig');
     }
 
+    #[Route('/entrainement/resultats', name: 'app_training_results', methods: ['GET'])]
+    public function results(#[CurrentUser] User $user, TrainingExerciseRepository $exercises): Response
+    {
+        return $this->render('training/results.html.twig', ['modules' => $exercises->resultModules($user)],
+            new Response(headers: ['Cache-Control' => 'private, no-store']));
+    }
+
+    #[Route('/entrainement/resultats/modules/{id}', name: 'app_training_results_module', requirements: ['id' => '\d+'], methods: ['GET'])]
+    public function resultsModule(string $id, #[CurrentUser] User $user, TrainingExerciseRepository $exercises): Response
+    {
+        $module = $exercises->moduleResults($user, $id) ?? throw $this->createNotFoundException('Module introuvable.');
+
+        return $this->render('training/results.html.twig', ['module' => $module, 'sectionId' => $id],
+            new Response(headers: ['Cache-Control' => 'private, no-store']));
+    }
+
     #[Route('/entrainement/exercices', name: 'app_training_exercises', methods: ['GET'])]
     public function exercises(TrainingExerciseRepository $exercises): Response
     {
