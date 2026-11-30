@@ -261,10 +261,16 @@ final class TrainingControllerTest extends WebTestCase
         $page = $this->client->click($moduleLink);
         self::assertResponseIsSuccessful();
         self::assertSelectorTextSame('h1', 'Premier');
-        self::assertSame(['Premier titre <em>brut</em>', 'À égalité', 'En dernier'], $page->filter('main .list-group-item')->extract(['_text']));
-        self::assertSelectorCount(3, 'main .list-group a[href]');
-        self::assertSelectorExists('main .list-group a[href="/entrainement/exercices/'.$earlier->getId().'"]');
-        self::assertSelectorNotExists('main .list-group :is(button, em, input)');
+        $rows = $page->filter('main ul > li');
+        $titles = $rows->each(static function ($row) {
+            self::assertCount(1, $row->filter('a'));
+            self::assertCount(1, $row->filter('a[href][data-turbo-prefetch="false"] svg[aria-hidden="true"]'));
+
+            return $row->text();
+        });
+        self::assertSame(['Premier titre <em>brut</em>', 'À égalité', 'En dernier'], $titles);
+        self::assertSelectorExists('main ul a[href="/entrainement/exercices/'.$earlier->getId().'"]');
+        self::assertSelectorNotExists('main ul :is(button, em, input)');
         self::assertStringNotContainsString('secrète', $this->client->getResponse()->getContent());
         self::assertSelectorExists('.navbar a.active[aria-current="page"][href="/entrainement"]');
         $this->client->click($page->filter('.breadcrumb')->selectLink('Exercices interactifs')->link());
@@ -279,7 +285,7 @@ final class TrainingControllerTest extends WebTestCase
         $this->client->request('GET', $catalogue);
         self::assertSelectorTextSame('.results-module .results-muted', '2 exercices');
         $page = $this->client->click($moduleLink);
-        self::assertCount(2, $page->filter('.list-group-item'));
+        self::assertCount(2, $page->filter('main ul > li'));
         $this->unpublish($samePosition);
         $this->unpublish($earlier);
         $page = $this->client->request('GET', $catalogue);

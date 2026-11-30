@@ -5,6 +5,9 @@
 
 {% block stylesheets %}
     {{ parent() }}
+    {% if exercises is defined %}
+        <link rel="stylesheet" href="{{ asset('styles/training.css') }}">
+    {% endif %}
     <meta name="turbo-cache-control" content="no-cache">
 {% endblock %}
 
@@ -26,9 +29,14 @@
         </header>
 
         {% if exercises is defined %}
-            <ul class="list-group">
+            <ul class="training-module-exercises">
                 {% for exercise in exercises %}
-                    <li class="list-group-item text-break"><a href="{{ path('app_training_exercise', {id: exercise.id}) }}" data-turbo-prefetch="false">{{ exercise.title }}</a></li>
+                    <li>
+                        <a href="{{ path('app_training_exercise', {id: exercise.id}) }}" data-turbo-prefetch="false">
+                            <span class="training-module-exercise-icon">{% include 'course/program_summary/icons/_exercise.html.twig' only %}</span>
+                            <span>{{ exercise.title }}</span>
+                        </a>
+                    </li>
                 {% endfor %}
             </ul>
         {% elseif sections %}

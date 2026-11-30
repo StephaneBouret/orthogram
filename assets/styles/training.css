@@ -77,6 +77,52 @@ a.training-card:focus-visible {
     -webkit-text-stroke: 1px var(--orthogram-text);
 }
 
+.training-module-exercises {
+    --icon-amber: 12%;
+    --row-amber: 16%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+[data-bs-theme="dark"] .training-module-exercises {
+    --icon-amber: 16%;
+    --row-amber: 20%;
+}
+
+.training-module-exercises a {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .5rem .75rem;
+    border-radius: .5rem;
+    color: var(--orthogram-text);
+    font-weight: 600;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+.training-module-exercises a:hover,
+.training-module-exercises a:focus-visible {
+    background-color: color-mix(in srgb, var(--orthogram-brand) var(--row-amber), transparent);
+}
+
+.training-module-exercises a:focus-visible {
+    outline: 2px solid var(--orthogram-text);
+    outline-offset: 2px;
+}
+
+.training-module-exercise-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: .375rem;
+    background-color: color-mix(in srgb, var(--orthogram-brand) var(--icon-amber), transparent);
+    fill: currentColor;
+}
+
 .training-exercise turbo-frame { display: block; }
 .training-exercise #training-score:focus-visible {
     width: fit-content;
