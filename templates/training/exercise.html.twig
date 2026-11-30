@@ -12,9 +12,9 @@
     <main class="quiz-results training-exercise container py-4 py-md-5">
         <nav aria-label="Fil d’Ariane">
             <ol class="breadcrumb gap-2 mb-2">
-                <li><a href="{{ path('app_training_index') }}">Entraînement</a><span class="ms-2" aria-hidden="true">/</span></li>
-                <li><a href="{{ path('app_training_exercises') }}">Exercices interactifs</a><span class="ms-2" aria-hidden="true">/</span></li>
-                <li><a href="{{ path('app_training_exercises_module', {id: section.id}) }}">{{ section.name }}</a><span class="ms-2" aria-hidden="true">/</span></li>
+                <li><a class="orthogram-nav-link" href="{{ path('app_training_index') }}">Entraînement</a><span class="ms-2" aria-hidden="true">/</span></li>
+                <li><a class="orthogram-nav-link" href="{{ path('app_training_exercises') }}">Exercices interactifs</a><span class="ms-2" aria-hidden="true">/</span></li>
+                <li><a class="orthogram-nav-link" href="{{ path('app_training_exercises_module', {id: section.id}) }}">{{ section.name }}</a><span class="ms-2" aria-hidden="true">/</span></li>
                 <li class="text-break" aria-current="page">{{ title }}</li>
             </ol>
         </nav>

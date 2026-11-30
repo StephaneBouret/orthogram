@@ -9,7 +9,7 @@
 
 {% block body %}
     <main class="quiz-results container py-5">
-        <a class="d-inline-block mb-3" href="{{ path('app_quiz_results') }}">← Tous les modules</a>
+        <a class="orthogram-nav-link d-inline-block mb-3" href="{{ path('app_quiz_results') }}">← Tous les modules</a>
         <h1 class="mb-4">Mes résultats — {{ moduleName ?? 'Archives' }}</h1>
         {% include 'course/_resume_results.html.twig' with {resumeLabel: 'Reprendre ma formation'} %}
         {% if moduleName is null %}

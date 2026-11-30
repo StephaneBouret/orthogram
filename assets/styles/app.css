@@ -72,6 +72,7 @@
     --orthogram-muted: #4b5563;
     --orthogram-brand: #f59e0b;
     --orthogram-brand-hover: #f97316;
+    --orthogram-nav-link: color-mix(in srgb, var(--orthogram-brand) 58%, black);
     --orthogram-border: rgb(213, 215, 217);
     --orthogram-input-bg: #ffffff;
     --orthogram-input-text: #0d161b;
@@ -95,6 +96,7 @@
     --orthogram-muted: #cbd5e1;
     --orthogram-brand: #f59e0b;
     --orthogram-brand-hover: #f97316;
+    --orthogram-nav-link: var(--orthogram-brand);
     --orthogram-border: rgba(203, 213, 225, 0.22);
     --orthogram-input-bg: #101720;
     --orthogram-input-text: #f8fafc;
@@ -107,6 +109,21 @@
     --orthogram-dropdown-border: rgba(203, 213, 225, 0.22);
     --orthogram-dropdown-shadow: 0 18px 36px rgba(0, 0, 0, 0.32);
     --orthogram-avatar-ring: rgba(245, 158, 11, 0.55);
+}
+
+.orthogram-nav-link:any-link {
+    color: var(--orthogram-nav-link);
+    text-decoration: underline;
+    text-underline-offset: .15em;
+}
+
+.orthogram-nav-link:hover {
+    text-decoration-thickness: .15em;
+}
+
+.orthogram-nav-link:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
 }
 
 body {

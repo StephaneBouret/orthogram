@@ -3,10 +3,6 @@
     color: var(--orthogram-text);
 }
 
-.training-home .breadcrumb a {
-    color: var(--orthogram-muted);
-}
-
 .training-card {
     display: grid;
     justify-items: center;

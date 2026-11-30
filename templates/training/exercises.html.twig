@@ -15,9 +15,9 @@
     <main class="quiz-results container py-5">
         <nav aria-label="Fil d’Ariane">
             <ol class="breadcrumb gap-2 mb-2">
-                <li><a href="{{ path('app_training_index') }}">Entraînement</a><span class="ms-2" aria-hidden="true">/</span></li>
+                <li><a class="orthogram-nav-link" href="{{ path('app_training_index') }}">Entraînement</a><span class="ms-2" aria-hidden="true">/</span></li>
                 {% if sectionName is defined %}
-                    <li><a href="{{ path('app_training_exercises') }}">Exercices interactifs</a><span class="ms-2" aria-hidden="true">/</span></li>
+                    <li><a class="orthogram-nav-link" href="{{ path('app_training_exercises') }}">Exercices interactifs</a><span class="ms-2" aria-hidden="true">/</span></li>
                 {% endif %}
                 <li aria-current="page" class="text-break">{{ pageTitle }}</li>
             </ol>
