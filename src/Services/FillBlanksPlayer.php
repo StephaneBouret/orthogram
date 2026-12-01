@@ -60,7 +60,7 @@ final class FillBlanksPlayer
                 $gap = $sentences[$i]['segments'][$j];
                 $entered = $this->normalize($answers[$part['field']] ?? '', $part['initial']);
                 $expected = $this->normalize($gap['answer'], $part['initial']);
-                $correct = '' !== $entered && $entered === $expected;
+                $correct = '' !== $entered && str_replace('’', "'", $entered) === str_replace('’', "'", $expected);
                 ++$total;
                 $score += (int) $correct;
                 $row[] = [

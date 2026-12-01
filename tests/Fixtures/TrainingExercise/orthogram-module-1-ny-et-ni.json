@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "type": "fill_blanks",
+  "title": "Distinguer « n’y » et « ni »",
+  "instruction": "Complétez chaque phrase au clavier avec « n’y » ou « ni ».",
+  "sentences": [
+    {
+      "id": "s1",
+      "segments": [
+        {
+          "text": "Il "
+        },
+        {
+          "gap": "s1g1",
+          "answer": "n’y",
+          "explanation": "« n’y » est placé devant le verbe « croit ». Il est ici renforcé par l’adverbe de négation « plus »."
+        },
+        {
+          "text": " croit plus depuis longtemps."
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "segments": [
+        {
+          "gap": "s2g1",
+          "answer": "Ni",
+          "explanation": "« ni » est une conjonction de coordination. Elle relie ici deux éléments de même nature : « café » et « thé » et est répétée pour coordonner ces deux noms."
+        },
+        {
+          "text": " café, "
+        },
+        {
+          "gap": "s2g2",
+          "answer": "ni",
+          "explanation": "« ni » est une conjonction de coordination. Elle relie ici deux éléments de même nature : « café » et « thé » et est répétée pour coordonner ces deux noms."
+        },
+        {
+          "text": " thé pour moi, merci."
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "segments": [
+        {
+          "text": "Il "
+        },
+        {
+          "gap": "s3g1",
+          "answer": "n’y",
+          "explanation": "Dans « il n’y a plus », « y » est placé devant l’auxiliaire « avoir ». On pourrait dire à l’imparfait : « il n’y avait plus »."
+        },
+        {
+          "text": " a plus "
+        },
+        {
+          "gap": "s3g2",
+          "answer": "ni",
+          "explanation": "« ni » est une conjonction de coordination. Elle relie ici deux noms communs : « pain » et « lait » et est répétée pour les coordonner."
+        },
+        {
+          "text": " pain "
+        },
+        {
+          "gap": "s3g3",
+          "answer": "ni",
+          "explanation": "« ni » est une conjonction de coordination. Elle relie ici deux noms communs : « pain » et « lait » et est répétée pour les coordonner."
+        },
+        {
+          "text": " lait dans le réfrigérateur."
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "segments": [
+        {
+          "gap": "s4g1",
+          "answer": "N’y",
+          "explanation": "« N’y » est placé devant le verbe « retourne ». Il est renforcé par « pas » dans la négation."
+        },
+        {
+          "text": " retourne pas seul : tu n’auras "
+        },
+        {
+          "gap": "s4g2",
+          "answer": "ni",
+          "explanation": "« ni » est une conjonction de coordination répétée entre les noms « aide » et « soutien »."
+        },
+        {
+          "text": " aide "
+        },
+        {
+          "gap": "s4g3",
+          "answer": "ni",
+          "explanation": "« ni » est une conjonction de coordination répétée entre les noms « aide » et « soutien »."
+        },
+        {
+          "text": " soutien."
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "segments": [
+        {
+          "gap": "s5g1",
+          "answer": "N’y",
+          "explanation": "Dans « n’y aurait-il pas », « y » est placé devant l’auxiliaire « avoir ». On pourrait remplacer le présent par l’imparfait : « n’y avait-il pas »."
+        },
+        {
+          "text": " aurait-il pas une solution qui ne demande "
+        },
+        {
+          "gap": "s5g2",
+          "answer": "ni",
+          "explanation": "« ni » est une conjonction de coordination répétée entre les noms « argent » et « temps »."
+        },
+        {
+          "text": " argent "
+        },
+        {
+          "gap": "s5g3",
+          "answer": "ni",
+          "explanation": "« ni » est une conjonction de coordination répétée entre les noms « argent » et « temps »."
+        },
+        {
+          "text": " temps ?"
+        }
+      ]
+    }
+  ]
+}

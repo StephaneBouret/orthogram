@@ -392,6 +392,34 @@ final class TrainingControllerTest extends WebTestCase
         }
     }
 
+    public function testModuleOneAcceptsFourKeyboardApostrophesAndShowsEditorialSpelling(): void
+    {
+        $this->loginWithoutPurchase();
+        $section = $this->section($this->program('formation-en-orthographe'), 'Module 1', 1);
+        $source = FillBlanksDocument::read(file_get_contents(__DIR__.'/../Fixtures/TrainingExercise/orthogram-module-1-ny-et-ni.json'));
+        $exercise = $this->exercise($section, $source['title'], 1);
+        $exercise->setSentences($source['sentences']);
+        $exercise->setInstruction($source['instruction']);
+        $this->em->flush();
+
+        $page = $this->client->request('GET', '/entrainement/exercices/'.$exercise->getId());
+        self::assertSelectorExists('[data-gap="s4g1"][data-action~="input->training-input#capitalize"]');
+        self::assertSelectorNotExists('[data-gap="s1g1"][data-action~="input->training-input#capitalize"]');
+        $fields = $page->filter('.training-gap')->extract(['name']);
+        $answers = array_combine($fields, ["n'y", 'ni', 'ni', "n'y", 'ni', 'ni', "n'y", 'ni', 'ni', "n'y", 'ni', 'ni']);
+        $form = $page->selectButton('Vérifier mes réponses')->form($answers);
+        $result = $this->client->submit($form);
+        self::assertSelectorTextSame('#training-score', '12 réponses justes sur 12');
+        self::assertSame(['n’y', 'Ni', 'ni', 'n’y', 'ni', 'ni', 'N’y', 'ni', 'ni', 'N’y', 'ni', 'ni'],
+            $result->filter('.training-phrase strong')->extract(['_text']));
+
+        $retry = $this->client->click($result->selectLink('Refaire l’exercice')->link());
+        $answers[$fields[0]] = "n'i";
+        $this->client->submit($retry->selectButton('Vérifier mes réponses')->form($answers));
+        self::assertSelectorTextSame('#training-score', '11 réponses justes sur 12');
+        self::assertSelectorTextContains('.training-error[data-gap="s1g1"]', "Votre réponse : « n'i » — Réponse attendue : « n’y »");
+    }
+
     public function testAnEditedWorksheetMustBeReopenedAndHistoricalTotalsAreKept(): void
     {
         $this->loginWithoutPurchase();

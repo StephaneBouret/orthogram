@@ -45,6 +45,37 @@ final class FillBlanksPlayerTest extends TestCase
         yield 'casse en milieu de phrase' => [['s1g1' => 'A', 's3g2' => 'A'], true, 10];
     }
 
+    #[DataProvider('apostropheAnswers')]
+    public function testApostrophesInScoringAndFeedback(string $prefix, string $expected, string $entered, bool $correct): void
+    {
+        $segments = '' === $prefix ? [] : [['text' => $prefix]];
+        $segments[] = ['gap' => 'g1', 'answer' => $expected, 'explanation' => 'Négation.'];
+        $player = new FillBlanksPlayer();
+        $result = $player->correct([['id' => 's1', 'segments' => $segments]], ['g_'.bin2hex('g1') => $entered]);
+
+        self::assertSame((int) $correct, $result['score']);
+        $mark = $result['sentences'][0][array_key_last($segments)];
+        self::assertSame($correct, $mark['correct']);
+        self::assertSame($expected, $mark['expected']);
+        self::assertSame('' === $prefix ? ucfirst(trim($entered)) : trim($entered), $mark['entered']);
+    }
+
+    /** @return iterable<string, array{string, string, string, bool}> */
+    public static function apostropheAnswers(): iterable
+    {
+        yield 'droite au clavier en début de phrase' => ['', 'N’y', "n'y", true];
+        yield 'typographique au clavier en début de phrase' => ['', "N'y", 'n’y', true];
+        yield 'droite au clavier en milieu de phrase' => ['Il ', 'n’y', "n'y", true];
+        yield 'typographique au clavier en milieu de phrase' => ['Il ', "n'y", 'n’y', true];
+        yield 'espaces extérieurs' => ['Il ', 'n’y', " n'y ", true];
+        yield 'majuscule en milieu de phrase' => ['Il ', 'n’y', "N'y", false];
+        yield 'conjonction' => ['Il ', 'n’y', 'ni', false];
+        yield 'apostrophe omise' => ['Il ', 'n’y', 'ny', false];
+        yield 'espace intérieur' => ['Il ', 'n’y', 'n y', false];
+        yield 'réponse vide' => ['Il ', 'n’y', '', false];
+        yield 'apostrophe typographique dans une réponse incorrecte' => ['Il ', "n'y", 'n’i', false];
+    }
+
     public function testLongAnswerAndEditorialIdAreIndependentOfFieldSyntax(): void
     {
         $sentences = [['id' => 'phrase', 'segments' => [
