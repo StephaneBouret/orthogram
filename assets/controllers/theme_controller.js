@@ -40,19 +40,23 @@ export default class extends Controller {
     apply(theme) {
         // Bootstrap 5.3 : data-bs-theme sur <html>
         document.documentElement.setAttribute('data-bs-theme', theme);
-        this.buttonTarget?.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
     }
 
     updateIcon(theme) {
         // dark => soleil (pour revenir en light), light => lune
         const dark = theme === 'dark';
 
-        this.iconTarget.classList.toggle('bi-moon-stars', !dark);
-        this.iconTarget.classList.toggle('bi-sun', dark);
+        for (const icon of this.iconTargets) {
+            icon.classList.toggle('bi-moon-stars', !dark);
+            icon.classList.toggle('bi-sun', dark);
+        }
 
         const label = dark ? 'Passer en mode clair' : 'Passer en mode sombre';
-        this.buttonTarget?.setAttribute('title', label);
-        this.buttonTarget?.setAttribute('aria-label', label);
+        for (const button of this.buttonTargets) {
+            button.setAttribute('aria-pressed', String(dark));
+            button.setAttribute('title', label);
+            button.setAttribute('aria-label', label);
+        }
     }
 
     getCurrentTheme() {

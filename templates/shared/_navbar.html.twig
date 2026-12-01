@@ -1,4 +1,9 @@
-<nav class="navbar navbar-expand-lg orthogram-navbar navbar-light">
+{% set themeButton %}
+	<button type="button" class="btn btn-link nav-link px-2" aria-label="Basculer le thème" title="Basculer le thème" data-action="theme#toggle" data-theme-target="button">
+		<i class="bi bi-moon-stars" data-theme-target="icon" aria-hidden="true"></i>
+	</button>
+{% endset %}
+<nav class="navbar navbar-expand-lg orthogram-navbar navbar-light" data-controller="theme">
 	<div class="container-fluid">
 		<a href="{{ path('app_home') }}" class="logo-link">
 			<img src="{{ asset('img/logo.png') }}" alt="Orthogram" class="logo-symbol">
@@ -7,10 +12,19 @@
 				RTHOGRAM
 			</span>
 		</a>
-		<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarColor04" aria-controls="navbarColor04" aria-expanded="false" aria-label="Toggle navigation">
+		<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarColor04" aria-controls="navbarColor04" aria-expanded="false" aria-label="Menu de navigation">
 			<span class="navbar-toggler-icon"></span>
 		</button>
 		<div class="collapse navbar-collapse" id="navbarColor04">
+			{% if not app.user %}
+				<a href="{{ path('app_login') }}" class="btn btn-primary btn-connect navbar-mobile-login d-lg-none">
+					Se connecter <i class="bi bi-arrow-right" aria-hidden="true"></i>
+				</a>
+			{% endif %}
+			<div class="navbar-mobile-heading d-lg-none">
+				<span class="navbar-slogan">Prenez goût<br>aux mots</span>
+				{{ themeButton }}
+			</div>
 			<ul class="navbar-nav me-auto">
                 {% if not can_access_private_program('formation-en-orthographe') %}
                 <li class="nav-item">
@@ -20,14 +34,14 @@
 				{% if app.user %}
 					<li class="nav-item">
 						<a href="{{ path('app_user_training') }}" class="nav-link">
-							🎓 Ma formation
+							<span aria-hidden="true">🎓</span> Ma formation
 						</a>
 					</li>
 
 					{% set resultsActive = app.request.attributes.get('_route') in ['app_quiz_results', 'app_quiz_results_module', 'app_quiz_results_archives', 'app_quiz_result_correction', 'app_quiz_results_history'] %}
 					<li class="nav-item">
 						<a href="{{ path('app_quiz_results') }}" class="nav-link{{ resultsActive ? ' active' : '' }}"{% if resultsActive %} aria-current="page"{% endif %}>
-							📊 Mes résultats
+							<span aria-hidden="true">📊</span> Mes résultats
 						</a>
 					</li>
 
@@ -40,13 +54,13 @@
 
 					<li class="nav-item">
 						<a href="{{ path('app_user_subscription_show') }}" class="nav-link">
-							💎 Mon abonnement
+							<span aria-hidden="true">💎</span> Mon abonnement
 						</a>
 					</li>
 				{% else %}
 					<li class="nav-item">
 						<a href="{{ path('app_subscription_show') }}" class="nav-link">
-							💎 Abonnement Orthogram
+							<span aria-hidden="true">💎</span> Abonnement Orthogram
 						</a>
 					</li>
 				{% endif %}
@@ -59,41 +73,51 @@
 						</li>
 					{% endif %}
 					{% set avatarPath = app.user.avatar ? vich_uploader_asset(app.user.avatar, 'imageFile') : null %}
-					<li class="nav-item dropdown">
+					{% set avatar %}
+						<span class="sc-gravatar">
+							{% if avatarPath %}
+								<img src="{{ avatarPath|imagine_filter('avatar_admin') }}" alt="{{ app.user.fullname }}" class="sc-img-gravatar">
+							{% else %}
+								<span class="sc-img-gravatar sc-avatar-placeholder">{{ app.user.firstname|first|upper }}</span>
+							{% endif %}
+						</span>
+					{% endset %}
+					{% set accountLinks = {'Profil': 'app_profile', 'Mes appareils': 'app_device_index', 'Se déconnecter': 'app_logout'} %}
+					<li class="nav-item d-lg-none">
+						<button class="navbar-mobile-account" type="button" data-bs-toggle="collapse" data-bs-target="#navbar-account-panel" aria-expanded="false" aria-controls="navbar-account-panel">
+							<span aria-hidden="true">{{ avatar }}</span>
+							Mon compte
+							<span class="navbar-account-chevron" aria-hidden="true"><i class="bi bi-chevron-down"></i></span>
+						</button>
+						<div class="collapse" id="navbar-account-panel">
+							<ul class="navbar-account-links">
+								{% for label, route in accountLinks %}
+									<li><a href="{{ path(route) }}">{{ label }}</a></li>
+								{% endfor %}
+							</ul>
+						</div>
+					</li>
+					<li class="nav-item dropdown d-none d-lg-block">
 						<button class="dropdown-toggle btn-dropdown-user" type="button" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" aria-label="Menu utilisateur">
-							<span class="sc-gravatar">
-								{% if avatarPath %}
-									<img src="{{ avatarPath|imagine_filter('avatar_admin') }}" alt="{{ app.user.fullname }}" class="sc-img-gravatar">
-								{% else %}
-									<span class="sc-img-gravatar sc-avatar-placeholder">{{ app.user.firstname|first|upper }}</span>
-								{% endif %}
-							</span>
+							{{ avatar }}
 						</button>
 						<ul class="dropdown-menu dropdown-menu-lg-end py-0">
-							<li class="py-2 px-2">
-								<a class="dropdown-item dropdown-user color-btn-logout" href="{{ path('app_profile') }}">Profil</a>
-							</li>
-							<li class="py-2 px-2">
-								<a class="dropdown-item dropdown-user color-btn-logout" href="{{ path('app_device_index') }}">Mes appareils</a>
-							</li>
-							<li>
-								<div class="space-between"></div>
-							</li>
-							<li class="py-2 px-2">
-								<a class="dropdown-item dropdown-user color-btn-logout" href="{{ path('app_logout') }}">Se déconnecter</a>
-							</li>
+							{% for label, route in accountLinks %}
+								{% if route == 'app_logout' %}<li><div class="space-between"></div></li>{% endif %}
+								<li class="py-2 px-2">
+									<a class="dropdown-item dropdown-user color-btn-logout" href="{{ path(route) }}">{{ label }}</a>
+								</li>
+							{% endfor %}
 						</ul>
 					</li>
 				{% else %}
-					<li class="nav-item me-2">
+					<li class="nav-item me-2 d-none d-lg-block">
 						<a href="{{ path('app_login') }}" class="btn btn-primary btn-connect">Se connecter</a>
 					</li>
 				{% endif %}
 			</ul>
-			<div class="d-flex align-items-center" data-controller="theme">
-				<button type="button" class="btn btn-link nav-link px-2" aria-label="Basculer le thème" title="Basculer le thème" data-action="theme#toggle" data-theme-target="button">
-					<i class="bi bi-moon-stars" data-theme-target="icon" aria-hidden="true"></i>
-				</button>
+			<div class="d-none d-lg-flex align-items-center">
+				{{ themeButton }}
 			</div>
 		</div>
 	</div>

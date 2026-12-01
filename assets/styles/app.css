@@ -402,6 +402,149 @@ html[data-bs-theme="dark"] .color-btn-logout:active {
     filter: invert(0);
 }
 
+@media (max-width: 991.98px) {
+    .orthogram-navbar {
+        --navbar-divider: color-mix(in srgb, var(--orthogram-muted) 50%, var(--orthogram-navbar-bg));
+        --navbar-row-padding: .25rem;
+        color: var(--orthogram-text);
+    }
+
+    .navbar-mobile-login,
+    .navbar-mobile-heading,
+    .navbar-mobile-account,
+    .orthogram-navbar .nav-item > .nav-link {
+        display: flex;
+        align-items: center;
+        text-transform: uppercase;
+        font-weight: 700;
+    }
+
+    .navbar-mobile-login {
+        justify-content: space-between;
+        margin-top: .75rem;
+        padding: .5rem 1rem;
+        min-height: 44px;
+        border-radius: .65rem;
+    }
+
+    .navbar-mobile-login i {
+        font-size: 1.25rem;
+    }
+
+    .navbar-mobile-heading {
+        justify-content: space-between;
+        gap: .75rem;
+        padding: 1rem var(--navbar-row-padding);
+        border-bottom: 1px solid var(--navbar-divider);
+    }
+
+    .navbar-slogan {
+        font-size: clamp(1.25rem, 5.4vw, 1.65rem);
+        line-height: 1.12;
+    }
+
+    .navbar-mobile-login + .navbar-mobile-heading {
+        padding-block: 1.5rem;
+    }
+
+    .navbar-mobile-login + .navbar-mobile-heading .navbar-slogan {
+        font-size: clamp(1.45rem, 6.5vw, 1.9rem);
+    }
+
+    .navbar-mobile-heading .nav-link,
+    .navbar-account-chevron {
+        display: inline-grid;
+        place-items: center;
+        flex: none;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 1px solid var(--orthogram-muted);
+        border-radius: 50%;
+        color: var(--orthogram-text);
+        font-size: 1.3rem;
+    }
+
+    .orthogram-navbar .q6csu5 {
+        align-items: stretch;
+        margin-bottom: .75rem;
+    }
+
+    .orthogram-navbar .nav-item > .nav-link {
+        min-height: 44px;
+        gap: .75rem;
+        padding: .55rem var(--navbar-row-padding);
+        border-bottom: 1px solid var(--navbar-divider);
+        color: var(--orthogram-text);
+        font-size: .95rem;
+        letter-spacing: .035em;
+    }
+
+    .navbar-mobile-login ~ .navbar-nav .nav-item > .nav-link {
+        min-height: 56px;
+    }
+
+    .orthogram-navbar .nav-item > .nav-link span[aria-hidden] {
+        font-size: 1.15rem;
+        line-height: 1;
+    }
+
+    .navbar-mobile-account {
+        width: 100%;
+        gap: .75rem;
+        padding: .65rem var(--navbar-row-padding);
+        border: 0;
+        background: transparent;
+        color: inherit;
+        text-align: left;
+        letter-spacing: .035em;
+    }
+
+    .navbar-mobile-account .sc-img-gravatar {
+        box-shadow: 0 0 0 2px var(--orthogram-brand);
+    }
+
+    .navbar-account-chevron {
+        margin-inline-start: auto;
+    }
+
+    .navbar-mobile-account[aria-expanded="true"] .navbar-account-chevron i {
+        transform: rotate(180deg);
+    }
+
+    .navbar-account-links {
+        list-style: none;
+        margin: 0;
+        padding: .4rem .9rem;
+        border: 1px solid var(--orthogram-dropdown-border);
+        border-radius: .8rem;
+        background: color-mix(in srgb, var(--orthogram-dropdown-bg) 92%, var(--orthogram-muted));
+    }
+
+    .navbar-account-links li + li {
+        border-top: 1px solid var(--navbar-divider);
+    }
+
+    .navbar-account-links a {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+        padding: .5rem var(--navbar-row-padding);
+        color: var(--orthogram-text);
+        text-decoration: none;
+        font-weight: 500;
+    }
+
+    .orthogram-navbar :is(a, button):focus-visible {
+        outline: 2px solid var(--orthogram-text);
+        outline-offset: -2px;
+    }
+
+    .orthogram-navbar .navbar-mobile-login:focus-visible {
+        outline-color: currentColor;
+    }
+}
+
 /*--------------------------------------------------------------
 # Logo / Branding
 --------------------------------------------------------------*/
