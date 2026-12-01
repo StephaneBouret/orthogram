@@ -222,75 +222,84 @@ h6,
     border-color: var(--orthogram-brand-hover) !important;
 }
 
-.dropdown-user {
-    font-size: 13px;
-    letter-spacing: 0em;
-    line-height: 22px;
-    text-transform: uppercase;
-    color: var(--orthogram-muted) !important;
-    outline: none;
-    font-weight: 600 !important;
-    text-decoration: none;
-    border-radius: 8px !important;
-    padding: 4px 8px !important;
-    font-family: "Inter", sans-serif;
-}
+@media (min-width: 992px) {
+    .navbar-desktop-account {
+        display: flex;
+        align-items: center;
+        gap: .75rem;
+        margin-inline-end: .625rem;
+        padding: .125rem 0;
+        min-height: 44px;
+        border: 0;
+        border-radius: .25rem;
+        background: transparent;
+        color: var(--orthogram-text);
+    }
 
-.dropdown-user:hover,
-.dropdown-user:focus,
-.dropdown-user:active {
-    color: #111827 !important;
-    background-color: var(--orthogram-brand) !important;
-    text-decoration: none;
-}
+    .navbar-desktop-account i {
+        display: inline-flex;
+        font-size: 1rem;
+    }
 
-.orthogram-navbar .dropdown-menu {
-    background-color: var(--orthogram-dropdown-bg);
-    border-color: var(--orthogram-dropdown-border);
-    border-radius: 8px;
-    box-shadow: var(--orthogram-dropdown-shadow);
-    min-width: 180px;
-}
+    .navbar-desktop-account[aria-expanded="true"] i {
+        transform: rotate(180deg);
+        color: var(--orthogram-brand);
+    }
 
-.space-between {
-    height: 0;
-    border-top: 1px solid var(--orthogram-border);
-}
+    .navbar-account-bar {
+        position: absolute;
+        inset-inline: 0;
+        top: 100%;
+        z-index: 1000;
+        border-top: 1px solid var(--orthogram-dropdown-border);
+        background: var(--orthogram-dropdown-bg);
+        color: var(--orthogram-text);
+    }
 
-.color-btn-logout {
-    color: var(--orthogram-muted) !important;
-}
+    .navbar-account-bar .container-fluid,
+    .navbar-account-bar ul {
+        display: flex;
+        align-items: center;
+        gap: clamp(2rem, 4vw, 4rem);
+    }
 
-.color-btn-logout:hover,
-.color-btn-logout:focus,
-.color-btn-logout:active {
-    color: #111827 !important;
-    background-color: var(--orthogram-brand) !important;
-    text-decoration: none;
-}
+    .navbar-account-bar .container-fluid {
+        padding-block: .625rem;
+    }
 
-html[data-bs-theme="dark"] .color-btn-logout:hover,
-html[data-bs-theme="dark"] .color-btn-logout:focus,
-html[data-bs-theme="dark"] .color-btn-logout:active {
-    color: #111827 !important;
-    background-color: var(--orthogram-brand-hover) !important;
-}
+    .navbar-account-bar h2 {
+        margin: 0;
+        font: inherit;
+        font-size: 1.125rem;
+        font-weight: 700;
+        color: inherit;
+    }
 
-.btn-dropdown-user {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    cursor: pointer;
-    border: none;
-    background-color: transparent;
-    outline: none;
-    padding: 0;
-}
+    .navbar-account-bar ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
 
-.btn-dropdown-user:focus-visible {
-    outline: 3px solid var(--orthogram-focus-ring);
-    outline-offset: 4px;
-    border-radius: 50%;
+    .navbar-account-bar a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        color: inherit;
+        text-decoration: none;
+    }
+
+    .navbar-account-bar a:hover {
+        color: var(--orthogram-brand);
+        text-decoration: underline;
+        text-underline-offset: .2em;
+    }
+
+    .navbar-desktop-account:focus-visible,
+    .navbar-account-bar a:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 3px;
+    }
 }
 
 /*--------------------------------------------------------------
