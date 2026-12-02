@@ -260,8 +260,10 @@ final class TrainingExerciseAdminTest extends WebTestCase
 
         $this->editExercise($moved, ['position' => '1']);
         $this->assertModuleOrder([0, 1, 2, 3, 4], [$titles[0], $titles[4], $titles[1], $titles[2], $titles[3]]);
+        $this->assertExerciseNeighbors($moved, ['Exercice précédent : '.$titles[0], 'Exercice suivant : '.$titles[1]]);
         $this->editExercise($moved, ['position' => '4']);
         $this->assertModuleOrder([0, 1, 2, 3, 4], $titles);
+        $this->assertExerciseNeighbors($moved, ['Exercice précédent : '.$titles[3]]);
         self::assertSame([2, 9], $this->em->getConnection()->fetchFirstColumn(
             'SELECT position FROM training_exercise WHERE section_id = ? ORDER BY position', [$other->getId()]));
     }
@@ -352,7 +354,17 @@ final class TrainingExerciseAdminTest extends WebTestCase
         self::assertSame($titles, array_map(static fn (TrainingExercise $e) => $e->getTitle(), $rows));
         $list = $this->client->request('GET', '/entrainement/exercices/modules/'.$this->module->getId());
         self::assertResponseIsSuccessful();
-        self::assertSame($publishedTitles ?? $titles, $list->filter('.training-module-exercises li a span:last-child')->each(static fn (Crawler $span) => $span->text()));
+        self::assertSame($publishedTitles ?? $titles, $list->filter('.training-module-exercises li a > span:last-child')->each(static fn (Crawler $span) => $span->text()));
+    }
+
+    /** @param list<string> $labels */
+    private function assertExerciseNeighbors(TrainingExercise $exercise, array $labels): void
+    {
+        $page = $this->client->request('GET', '/entrainement/exercices/'.$exercise->getId());
+        self::assertSame($labels, $page->filter('turbo-frame form nav a')->extract(['aria-label']));
+        $result = $this->client->submit($page->selectButton('Vérifier mes réponses')->form());
+        self::assertResponseIsSuccessful();
+        self::assertSame($labels, $result->filter('turbo-frame nav a')->extract(['aria-label']));
     }
 
     private function seedExercise(int $position, bool $published): TrainingExercise

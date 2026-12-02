@@ -125,14 +125,38 @@ final class TrainingExerciseRepository extends ServiceEntityRepository
             ->getQuery()->getArrayResult();
     }
 
-    /** @return list<array{id: int, sectionName: string, title: string}> */
-    public function publishedTitles(string $sectionId): array
+    /** @return list<array{id: int, sectionName: string, title: string, practiced: int}> */
+    public function publishedTitles(string $sectionId, User $user): array
+    {
+        $attempt = 'SELECT a.id FROM '.TrainingExerciseAttempt::class.' a WHERE a.exercise = e AND a.user = :user';
+
+        return $this->publishedInSection($sectionId)
+            ->select('e.id, s.name AS sectionName, e.title')
+            ->addSelect('CASE WHEN EXISTS ('.$attempt.') THEN 1 ELSE 0 END AS practiced')
+            ->setParameter('user', $user)
+            ->getQuery()->getArrayResult();
+    }
+
+    /** @return array{prev?: array{id: int, title: string}, next?: array{id: int, title: string}} */
+    public function publishedNeighbors(TrainingExercise $exercise): array
+    {
+        $sectionId = $exercise->getSection()?->getId();
+        \assert(null !== $sectionId);
+        $rows = $this->publishedInSection($sectionId)->select('e.id, e.title')->getQuery()->getArrayResult();
+        foreach ($rows as $index => $row) {
+            if ($row['id'] === $exercise->getId()) {
+                return array_filter(['prev' => $rows[$index - 1] ?? null, 'next' => $rows[$index + 1] ?? null]);
+            }
+        }
+
+        return [];
+    }
+
+    private function publishedInSection(int|string $sectionId): QueryBuilder
     {
         return $this->publishedInProgram()
-            ->select('e.id, s.name AS sectionName, e.title')
             ->andWhere('s.id = :sectionId')->setParameter('sectionId', $sectionId)
-            ->orderBy('e.position', 'ASC')->addOrderBy('e.id', 'ASC')
-            ->getQuery()->getArrayResult();
+            ->orderBy('e.position', 'ASC')->addOrderBy('e.id', 'ASC');
     }
 
     public function publishedExercise(string $id, bool $lockForGrading = false): ?TrainingExercise

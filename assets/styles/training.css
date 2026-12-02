@@ -119,7 +119,16 @@ a.training-card:focus-visible {
     fill: currentColor;
 }
 
+.training-module-exercise-icon.practiced { background-color: transparent; }
+
 .training-exercise turbo-frame { display: block; }
+@media (max-width: 575.98px) {
+    .training-exercise .course-navigation {
+        flex-basis: 100%;
+        justify-content: center;
+    }
+}
+
 .training-exercise #training-score:focus-visible {
     width: fit-content;
     outline: 2px solid var(--orthogram-text);

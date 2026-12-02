@@ -752,6 +752,11 @@ nav .breadcrumb .breadcrumb-item a:hover {
     flex: 0 0 auto;
 }
 
+.course-navigation .btn-icon:focus-visible {
+    outline: 2px solid var(--course-text);
+    outline-offset: 2px;
+}
+
 /* Keep the display action out of .btn-row/.btn-icon and their legacy colors.
    A single, stable-width button keeps focus and alignment when its label changes. */
 .course-content-header {
@@ -1549,7 +1554,7 @@ button.btn.btn-abandonment:hover {
 .course-page .vhqzub,
 .course-page nav .breadcrumb .breadcrumb-item,
 .course-page .btn-row .btn-outline-grey,
-.course-page .btn-outline-grey,
+:is(.course-page, .course-navigation) .btn-outline-grey,
 .course-page #comments .btn-transparent-soft {
     color: var(--course-muted) !important;
 }
@@ -1759,13 +1764,13 @@ button.btn.btn-abandonment:hover {
     box-shadow: var(--orthogram-dropdown-shadow);
 }
 
-.course-page .btn-outline-grey,
+:is(.course-page, .course-navigation) .btn-outline-grey,
 .course-page .btn-row .btn-outline-grey {
     border-color: transparent;
     box-shadow: inset 0 0 0 1px var(--course-border);
 }
 
-.course-page .btn-outline-grey:hover,
+:is(.course-page, .course-navigation) .btn-outline-grey:hover,
 .course-page .btn-abandonment,
 .course-page .btn-transparent-soft,
 .course-page #comments .btn-transparent-soft:hover {

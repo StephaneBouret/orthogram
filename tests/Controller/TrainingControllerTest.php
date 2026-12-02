@@ -294,6 +294,107 @@ final class TrainingControllerTest extends WebTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
+    public function testModuleMarksOnlyThisLearnersRecordedAttempts(): void
+    {
+        $learner = $this->loginWithoutPurchase();
+        $other = QuizPlayerFactory::user('autre@example.test')->setRoles([]);
+        $this->em->persist($other);
+        $section = $this->section($this->program('formation-en-orthographe'), 'Module 1', 1);
+        $old = $this->exercise($section, 'Ancien exercice', 1);
+        $new = $this->exercise($section, 'Nouvel exercice', 2);
+        $this->em->flush();
+        $this->em->getConnection()->insert('training_exercise_attempt', [
+            'id' => bin2hex(random_bytes(16)), 'user_id' => $learner->getId(), 'exercise_id' => $old->getId(),
+            'submitted_at' => '2025-01-15 12:00:00', 'score' => 1, 'total' => 1,
+        ]);
+        $module = '/entrainement/exercices/modules/'.$section->getId();
+        $practiced = '.training-module-exercises a[title="Déjà pratiqué"]';
+        $page = $this->client->request('GET', $module);
+        self::assertSelectorCount(1, $practiced);
+        self::assertSame('/entrainement/exercices/'.$old->getId(), $page->filter($practiced)->attr('href'));
+        self::assertSelectorTextSame($practiced.' .visually-hidden', 'Déjà pratiqué');
+        $this->client->loginUser($other);
+        $page = $this->client->request('GET', $module);
+        self::assertSelectorNotExists($practiced);
+        $form = $this->client->click($page->selectLink($new->getTitle())->link());
+        $page = $this->client->click($form->selectLink('Module 1')->link());
+        self::assertSelectorNotExists($practiced);
+
+        for ($submission = 1; $submission <= 2; ++$submission) {
+            $form = $this->client->click($page->selectLink($new->getTitle())->link());
+            $result = $this->client->submit($form->selectButton('Vérifier mes réponses')->form());
+            self::assertSelectorTextSame('#training-score', '0 réponse juste sur 1');
+            $page = $this->client->click($result->selectLink('Module 1')->link());
+            self::assertSelectorCount(2, '.training-module-exercises li');
+            self::assertSelectorCount(1, $practiced);
+            self::assertSame('/entrainement/exercices/'.$new->getId(), $page->filter($practiced)->attr('href'));
+        }
+        $this->client->loginUser($learner);
+        $page = $this->client->request('GET', $module);
+        self::assertSelectorCount(1, $practiced);
+        self::assertSame('/entrainement/exercices/'.$old->getId(), $page->filter($practiced)->attr('href'));
+    }
+
+    public function testFormAndCorrectionLinksFollowVisibleCatalogueOrderAndOpenFreshForms(): void
+    {
+        $this->loginWithoutPurchase();
+        $program = $this->program('formation-en-orthographe');
+        $section = $this->section($program, 'Module 1', 1);
+        $first = $this->exercise($section, 'Les accords', 1);
+        $this->exercise($section, 'Brouillon', 2, false);
+        $middle = $this->exercise($section, 'Distinguer « c’est » et « s’est »', 3, false);
+        $last = $this->exercise($section, 'Distinguer « ça », « sa » et « çà »', 3, false);
+        $this->exercise($this->section($program, 'Module 2', 2), 'Autre module', 2);
+        $this->em->flush();
+
+        $correct = function (TrainingExercise $exercise, array $neighbors, bool $perfect = false) {
+            $page = $this->client->request('GET', '/entrainement/exercices/'.$exercise->getId());
+            $form = $page->selectButton('Vérifier mes réponses')->form();
+            if ($perfect) {
+                $form['form[g_'.bin2hex('g1').']'] = 'réponse secrète';
+            }
+            $result = $this->client->submit($form);
+            self::assertSelectorTextSame('#training-score', ($perfect ? '1' : '0').' réponse juste sur 1');
+            foreach ([$page, $result] as $view) {
+                $nav = $view->filter('turbo-frame nav');
+                self::assertCount($neighbors ? 1 : 0, $nav);
+                self::assertSame(array_keys($neighbors), $nav->filter('a')->extract(['rel']));
+                foreach ($neighbors as $rel => $neighbor) {
+                    $link = $nav->filter('a[rel="'.$rel.'"]');
+                    self::assertSame('/entrainement/exercices/'.$neighbor->getId(), $link->attr('href'));
+                    self::assertSame(('prev' === $rel ? 'Exercice précédent : ' : 'Exercice suivant : ').$neighbor->getTitle(), $link->attr('aria-label'));
+                    self::assertSame('_top', $link->attr('data-turbo-frame'));
+                    self::assertSame('false', $link->attr('data-turbo-prefetch'));
+                    self::assertSame('GET', $link->link()->getMethod());
+                }
+            }
+
+            return $result;
+        };
+        $correct($first, []);
+        $this->em->find(TrainingExercise::class, $middle->getId())->setPublished(true);
+        $this->em->flush();
+        $correct($first, ['next' => $middle]);
+        $correct($middle, ['prev' => $first]);
+
+        $this->em->find(TrainingExercise::class, $last->getId())->setPublished(true);
+        $this->em->flush();
+        $correct($middle, ['prev' => $first, 'next' => $last]);
+        $result = $correct($last, ['prev' => $middle], true);
+        $page = $this->client->click($result->filter('turbo-frame a[rel="prev"]')->link());
+        self::assertRouteSame('app_training_exercise', ['id' => (string) $middle->getId()]);
+        self::assertSelectorTextContains('title', $middle->getTitle());
+        self::assertSelectorTextSame('h1', $middle->getTitle());
+        self::assertSelectorTextSame('.breadcrumb [aria-current="page"]', $middle->getTitle());
+        self::assertSelectorExists('turbo-frame form[action="/entrainement/exercices/'.$middle->getId().'"] .training-gap');
+        self::assertSelectorNotExists('#training-score');
+        $lastForm = $this->client->click($page->filter('form a[rel="next"]')->link());
+        self::assertSelectorTextSame('h1', $last->getTitle());
+        $this->client->click($lastForm->filter('form a[rel="prev"]')->link());
+        self::assertSelectorTextSame('h1', $middle->getTitle());
+        self::assertSame(5, (int) $this->em->getConnection()->fetchOne('SELECT COUNT(*) FROM training_exercise_attempt'));
+    }
+
     public function testPlayCorrectAndRetryWithARealForm(): void
     {
         $user = $this->loginWithoutPurchase();

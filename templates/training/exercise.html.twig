@@ -51,6 +51,7 @@
                 <div class="d-flex justify-content-center flex-wrap gap-2 mt-3">
                     <a class="btn btn-orthogram-primary" data-turbo-prefetch="false" href="{{ path('app_training_exercise', {id: id}) }}">Refaire l’exercice</a>
                     {% if courseUrl is defined %}<a class="btn btn-outline-secondary d-inline-flex align-items-center justify-content-center" href="{{ courseUrl }}" data-turbo-frame="_top">Revoir le cours</a>{% endif %}
+                    {% include 'training/_exercise_navigation.html.twig' with {neighbors: neighbors} only %}
                 </div>
             {% else %}
                 <p class="results-muted mb-3">{{ instruction }}</p>
@@ -65,7 +66,10 @@
                             }}) }}{% endif %}{% endfor %}</li>
                         {% endfor %}
                     </ol>
-                    <div class="text-center mt-3"><button class="btn btn-orthogram-primary" type="submit">Vérifier mes réponses</button></div>
+                    <div class="d-flex justify-content-center flex-wrap gap-2 mt-3">
+                        <button class="btn btn-orthogram-primary" type="submit">Vérifier mes réponses</button>
+                        {% include 'training/_exercise_navigation.html.twig' with {neighbors: neighbors} only %}
+                    </div>
                 {{ form_end(form) }}
             {% endif %}
         </turbo-frame>

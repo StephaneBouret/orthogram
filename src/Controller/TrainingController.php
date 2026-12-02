@@ -49,9 +49,9 @@ final class TrainingController extends AbstractController
     }
 
     #[Route('/entrainement/exercices/modules/{id}', name: 'app_training_exercises_module', requirements: ['id' => '\d+'], methods: ['GET'])]
-    public function module(string $id, TrainingExerciseRepository $exercises): Response
+    public function module(string $id, #[CurrentUser] User $user, TrainingExerciseRepository $exercises): Response
     {
-        $rows = $exercises->publishedTitles($id);
+        $rows = $exercises->publishedTitles($id, $user);
         if ([] === $rows) {
             throw $this->createNotFoundException('Module introuvable.');
         }
@@ -59,7 +59,7 @@ final class TrainingController extends AbstractController
         return $this->render('training/exercises.html.twig', [
             'sectionName' => $rows[0]['sectionName'],
             'exercises' => $rows,
-        ]);
+        ], new Response(headers: ['Cache-Control' => 'private, no-store']));
     }
 
     #[Route('/entrainement/exercices/{id}', name: 'app_training_exercise', requirements: ['id' => '\d+'], methods: ['GET', 'POST'])]
@@ -118,6 +118,8 @@ final class TrainingController extends AbstractController
         } else {
             $view += ['sentences' => $worksheet, 'form' => $form->createView()];
         }
+
+        $view['neighbors'] = $exercises->publishedNeighbors($exercise);
 
         return $this->render('training/exercise.html.twig', $view, $response);
     }

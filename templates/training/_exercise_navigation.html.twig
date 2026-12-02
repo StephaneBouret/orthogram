@@ -1,0 +1,11 @@
+{% if neighbors %}
+    <nav class="course-navigation btn-row flex-nowrap align-self-center" aria-label="Navigation entre les exercices">
+        {% for direction, neighbor in neighbors %}
+            {% set label = (direction == 'prev' ? 'Exercice précédent : ' : 'Exercice suivant : ') ~ neighbor.title %}
+            <a class="btn btn-md btn-outline-grey btn-icon" href="{{ path('app_training_exercise', {id: neighbor.id}) }}"
+               rel="{{ direction }}" aria-label="{{ label }}" title="{{ label }}" data-turbo-frame="_top" data-turbo-prefetch="false">
+                {% include direction == 'prev' ? 'course/show/icons/_left_arrow.html.twig' : 'course/show/icons/_right_arrow.html.twig' only %}
+            </a>
+        {% endfor %}
+    </nav>
+{% endif %}
