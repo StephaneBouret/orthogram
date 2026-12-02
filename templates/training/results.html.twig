@@ -52,12 +52,12 @@
         {% else %}
             <h1 class="mb-4">{{ module.name }}</h1>
             {% if module.exercises %}
-                <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3 align-items-start">
+                <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
                     {% for id, exercise in module.exercises %}
                         {% set latest = exercise.attempts|first %}
                         {% set count = exercise.attempts|length %}
                         <div class="col">
-                            <article class="results-card">
+                            <article class="results-card h-100 d-flex flex-column">
                                 <h2 class="h5">{{ exercise.title }}</h2>
                                 <p><span class="visually-hidden">Dernier score </span><strong>{{ latest.score }}/{{ latest.total }}</strong> · {{ count }} tentative{{ count > 1 ? 's' : '' }}</p>
                                 <details>
@@ -69,7 +69,7 @@
                                     </ol>
                                 </details>
                                 {% if exercise.accessible %}
-                                    <div class="results-actions mt-3">
+                                    <div class="results-actions mt-auto pt-3">
                                         <a class="btn btn-outline-secondary" href="{{ path('app_training_exercise', {id: id}) }}" data-turbo-prefetch="false">Refaire l’exercice<span class="visually-hidden"> {{ exercise.title }}</span></a>
                                     </div>
                                 {% endif %}
