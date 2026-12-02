@@ -5,6 +5,7 @@ namespace App\Controller\Admin;
 use App\Entity\Sections;
 use App\Entity\TrainingExercise;
 use App\Form\FillBlanksSentenceType;
+use App\Repository\TrainingExerciseRepository;
 use App\Services\FillBlanksDocument;
 use Doctrine\ORM\EntityManagerInterface;
 use EasyCorp\Bundle\EasyAdminBundle\Attribute\AdminRoute;
@@ -29,9 +30,14 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\Constraints\NotNull;
 
+/** @extends AbstractCrudController<TrainingExercise> */
 #[IsGranted('ROLE_ADMIN')]
 class TrainingExerciseCrudController extends AbstractCrudController
 {
+    public function __construct(private readonly TrainingExerciseRepository $exercises)
+    {
+    }
+
     public static function getEntityFqcn(): string
     {
         return TrainingExercise::class;
@@ -72,7 +78,7 @@ class TrainingExerciseCrudController extends AbstractCrudController
         yield AssociationField::new('section', 'Section')->setRequired(true);
         yield AssociationField::new('revisionCourse', 'Cours de révision')->setRequired(false)->hideOnIndex();
         yield TextareaField::new('instruction', 'Consigne')->setFormTypeOptions(['trim' => false, 'empty_data' => ''])->hideOnIndex();
-        yield IntegerField::new('position', 'Position')->setRequired(true);
+        yield IntegerField::new('position', 'Position')->setRequired(true)->hideWhenCreating();
         yield ChoiceField::new('published', 'Publication')->onlyOnForms()->setChoices(['Brouillon' => false, 'Publié' => true])
             ->renderAsNativeWidget()->setFormTypeOption('placeholder', false);
         yield TextField::new('publicationLabel', 'Publication')->hideOnForm()->setSortable(false);
@@ -92,24 +98,36 @@ class TrainingExerciseCrudController extends AbstractCrudController
             ->setTemplatePath('admin/training_exercise/preview.html.twig');
     }
 
-    #[AdminRoute(path: '/importer', name: 'import_file', options: ['methods' => ['GET', 'POST']])]
-    public function importFile(Request $request, EntityManagerInterface $em): Response
+    public function persistEntity(EntityManagerInterface $entityManager, object $entityInstance): void
     {
-        return $this->import($request, $em, new TrainingExercise());
+        $section = $entityInstance->getSection();
+        \assert(null !== $section);
+        $this->exercises->saveInSection($entityInstance, $section);
+    }
+
+    public function updateEntity(EntityManagerInterface $entityManager, object $entityInstance): void
+    {
+        $this->exercises->saveEditedExercise($entityInstance);
+    }
+
+    #[AdminRoute(path: '/importer', name: 'import_file', options: ['methods' => ['GET', 'POST']])]
+    public function importFile(Request $request): Response
+    {
+        return $this->import($request, new TrainingExercise());
     }
 
     #[AdminRoute(path: '/{entityId}/reimporter', name: 'replace_file', options: ['methods' => ['GET', 'POST']])]
-    public function replaceFile(AdminContext $context, Request $request, EntityManagerInterface $em): Response
+    public function replaceFile(AdminContext $context, Request $request): Response
     {
         $exercise = $context->getEntity()->getInstance();
         if (!$exercise instanceof TrainingExercise) {
             throw $this->createNotFoundException();
         }
 
-        return $this->import($request, $em, $exercise);
+        return $this->import($request, $exercise);
     }
 
-    private function import(Request $request, EntityManagerInterface $em, TrainingExercise $exercise): Response
+    private function import(Request $request, TrainingExercise $exercise): Response
     {
         $form = $this->createFormBuilder(['section' => $exercise->getSection()])
             ->add('document', FileType::class, [
@@ -128,9 +146,7 @@ class TrainingExerciseCrudController extends AbstractCrudController
                 $exercise->setTitle($data['title']);
                 $exercise->setInstruction($data['instruction']);
                 $exercise->setSentences($data['sentences']);
-                $exercise->setSection($form->get('section')->getData());
-                $em->persist($exercise);
-                $em->flush();
+                $this->exercises->saveInSection($exercise, $form->get('section')->getData());
 
                 return $this->redirectToRoute('admin_training_exercise_detail', ['entityId' => $exercise->getId()]);
             } catch (\InvalidArgumentException $error) {

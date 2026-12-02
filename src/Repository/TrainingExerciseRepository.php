@@ -2,14 +2,17 @@
 
 namespace App\Repository;
 
+use App\Entity\Sections;
 use App\Entity\TrainingExercise;
 use App\Entity\TrainingExerciseAttempt;
 use App\Entity\User;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /** @extends ServiceEntityRepository<TrainingExercise> */
 final class TrainingExerciseRepository extends ServiceEntityRepository
@@ -20,6 +23,96 @@ final class TrainingExerciseRepository extends ServiceEntityRepository
     public function __construct(ManagerRegistry $registry)
     {
         parent::__construct($registry, TrainingExercise::class);
+    }
+
+    public function saveInSection(TrainingExercise $exercise, Sections $section): void
+    {
+        $this->getEntityManager()->wrapInTransaction(function (EntityManagerInterface $em) use ($exercise, $section): void {
+            $original = $this->lockExerciseSections($exercise, $section);
+            if (null === $original || $original['section']->getId() !== $section->getId()) {
+                $exercise->setPosition($this->getNextPositionForSection($section));
+            }
+
+            $exercise->setSection($section);
+            $em->persist($exercise);
+        });
+    }
+
+    public function saveEditedExercise(TrainingExercise $exercise): void
+    {
+        $section = $exercise->getSection();
+        \assert(null !== $section);
+        $this->getEntityManager()->wrapInTransaction(function () use ($exercise, $section): void {
+            $original = $this->lockExerciseSections($exercise, $section);
+            \assert(null !== $original);
+            $sameSection = $original['section']->getId() === $section->getId();
+            if ($sameSection && $original['position'] === $exercise->getPosition()
+                && 1 === $this->count(['section' => $section, 'position' => $original['position']])) {
+                return; // A content edit keeps the existing ranks, including gaps.
+            }
+
+            if (!$sameSection) {
+                $this->reorderSection($original['section'], $exercise, $original['position']);
+            }
+            $this->reorderSection($section, $exercise, $sameSection ? $original['position'] : null);
+        });
+    }
+
+    /** @return array{section: Sections, position: int}|null */
+    private function lockExerciseSections(TrainingExercise $exercise, Sections $destination): ?array
+    {
+        $em = $this->getEntityManager();
+        $original = $em->getUnitOfWork()->getOriginalEntityData($exercise);
+        $sections = [$destination->getId() => $destination];
+        if (isset($original['section'])) {
+            $sections[$original['section']->getId()] = $original['section'];
+        }
+        // Opposite moves take the same locks in the same order, even for an empty section.
+        ksort($sections);
+        foreach ($sections as $section) {
+            $em->lock($section, LockMode::PESSIMISTIC_WRITE);
+        }
+        if (null === $exercise->getId()) {
+            return null;
+        }
+
+        // EasyAdmin bound the form before taking the locks. A concurrent change
+        // to this exercise's rank or section would invalidate that starting point.
+        if (0 === $this->count(['id' => $exercise->getId(), 'section' => $original['section'], 'position' => $original['position']])) {
+            throw new ConflictHttpException('La position de cet exercice a changé. Rechargez le formulaire.');
+        }
+
+        return ['section' => $original['section'], 'position' => $original['position']];
+    }
+
+    private function reorderSection(Sections $section, TrainingExercise $edited, ?int $oldPosition): void
+    {
+        $others = $this->createQueryBuilder('e')
+            ->where('e.section = :section AND e.id != :edited')
+            ->setParameter('section', $section)->setParameter('edited', $edited->getId())
+            ->orderBy('e.position', 'ASC')->addOrderBy('e.id', 'ASC')
+            ->getQuery()->setHint(Query::HINT_REFRESH, true)->getResult();
+
+        // The edited row may itself have held the section's only zero.
+        $first = 0 === $oldPosition || 0 === ($others[0] ?? null)?->getPosition() ? 0 : 1;
+        if ($edited->getSection()?->getId() === $section->getId()) {
+            $index = max(0, min($edited->getPosition() - $first, count($others)));
+            array_splice($others, $index, 0, [$edited]);
+        }
+        foreach ($others as $index => $exercise) {
+            $exercise->setPosition($first + $index);
+        }
+    }
+
+    private function getNextPositionForSection(Sections $section): int
+    {
+        $maxPosition = $this->createQueryBuilder('e')
+            ->select('MAX(e.position)')
+            ->where('e.section = :section')
+            ->setParameter('section', $section)
+            ->getQuery()->getSingleScalarResult();
+
+        return (int) $maxPosition + 1;
     }
 
     /** @return list<array{id: int, name: string, total: int}> */
