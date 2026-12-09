@@ -12,7 +12,7 @@
 {% endblock %}
 
 {% block body %}
-    <main class="quiz-results container py-5">
+    <main class="quiz-results container py-5{{ exercises is defined ? ' training-module' }}">
         <nav aria-label="Fil d’Ariane">
             <ol class="breadcrumb gap-2 mb-2">
                 <li><a class="orthogram-nav-link" href="{{ path('app_training_index') }}">Entraînement</a><span class="ms-2" aria-hidden="true">/</span></li>
@@ -23,25 +23,30 @@
             </ol>
         </nav>
 
-        <header class="mb-4">
-            <h1 class="mb-2">{{ pageTitle }}</h1>
+        <header class="mb-4{{ exercises is defined ? ' training-module-header' }}">
+            <h1 class="{{ exercises is defined ? 'mb-0' : 'mb-2' }}">{{ pageTitle }}</h1>
+            {% if exercises is defined %}
+                {% set practiced = exercises|filter(exercise => exercise.practiced)|length %}
+                <p class="training-module-count">{{ practiced }} {{ practiced > 1 ? 'exercices tentés' : 'exercice tenté' }} sur {{ exercises|length }}</p>
+            {% endif %}
             {% if sections is defined %}<p class="results-muted mb-0">Choisissez un module pour retrouver ses exercices.</p>{% endif %}
         </header>
 
         {% if exercises is defined %}
             <ul class="training-module-exercises">
                 {% for exercise in exercises %}
+                    {% set notion = exercise.title|exercise_notion(exercise.revisionTitle) %}
+                    {% set status = exercise.practiced ? 'Déjà pratiqué' : 'Non tenté' %}
                     <li>
-                        <a href="{{ path('app_training_exercise', {id: exercise.id}) }}" data-turbo-prefetch="false"{% if exercise.practiced %} title="Déjà pratiqué"{% endif %}>
-                            {% if exercise.practiced %}
-                                <span class="training-module-exercise-icon practiced">
-                                    {% include 'course/program_summary/icons/_completed.html.twig' only %}
-                                    <span class="visually-hidden">Déjà pratiqué</span>
-                                </span>
-                            {% else %}
-                                <span class="training-module-exercise-icon">{% include 'course/program_summary/icons/_exercise.html.twig' only %}</span>
+                        <a href="{{ path('app_training_exercise', {id: exercise.id}) }}" data-turbo-prefetch="false"
+                           aria-label="{{ exercise.title }} — {{ status }}">
+                            <span class="training-module-exercise-icon" title="{{ status }}">
+                                {% include (exercise.practiced ? 'course/program_summary/icons/_completed.html.twig' : 'course/program_summary/icons/_exercise.html.twig') only %}
+                            </span>
+                            {% if notion %}
+                                <span class="training-notion{{ notion|length > 17 ? ' training-notion-long' }}" aria-hidden="true">{{ notion }}</span>
                             {% endif %}
-                            <span>{{ exercise.title }}</span>
+                            <span class="{{ notion ? 'training-exercise-caption' : 'training-notion training-notion-long' }}">{{ exercise.title }}</span>
                         </a>
                     </li>
                 {% endfor %}

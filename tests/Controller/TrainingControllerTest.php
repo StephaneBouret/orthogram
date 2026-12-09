@@ -308,17 +308,20 @@ final class TrainingControllerTest extends WebTestCase
             'submitted_at' => '2025-01-15 12:00:00', 'score' => 1, 'total' => 1,
         ]);
         $module = '/entrainement/exercices/modules/'.$section->getId();
-        $practiced = '.training-module-exercises a[title="Déjà pratiqué"]';
+        $practiced = '.training-module-exercises a[aria-label*=" — Déjà pratiqué"]';
         $page = $this->client->request('GET', $module);
         self::assertSelectorCount(1, $practiced);
         self::assertSame('/entrainement/exercices/'.$old->getId(), $page->filter($practiced)->attr('href'));
-        self::assertSelectorTextSame($practiced.' .visually-hidden', 'Déjà pratiqué');
+        self::assertSame($old->getTitle().' — Déjà pratiqué', $page->filter($practiced)->attr('aria-label'));
+        self::assertSelectorTextSame('.training-module-count', '1 exercice tenté sur 2');
         $this->client->loginUser($other);
         $page = $this->client->request('GET', $module);
         self::assertSelectorNotExists($practiced);
         $form = $this->client->click($page->selectLink($new->getTitle())->link());
         $page = $this->client->click($form->selectLink('Module 1')->link());
         self::assertSelectorNotExists($practiced);
+        self::assertSelectorCount(2, '.training-module-exercises a[aria-label*=" — Non tenté"]');
+        self::assertSelectorTextSame('.training-module-count', '0 exercice tenté sur 2');
 
         for ($submission = 1; $submission <= 2; ++$submission) {
             $form = $this->client->click($page->selectLink($new->getTitle())->link());
@@ -327,6 +330,7 @@ final class TrainingControllerTest extends WebTestCase
             $page = $this->client->click($result->selectLink('Module 1')->link());
             self::assertSelectorCount(2, '.training-module-exercises li');
             self::assertSelectorCount(1, $practiced);
+            self::assertSelectorTextSame('.training-module-count', '1 exercice tenté sur 2');
             self::assertSame('/entrainement/exercices/'.$new->getId(), $page->filter($practiced)->attr('href'));
         }
         $this->client->loginUser($learner);

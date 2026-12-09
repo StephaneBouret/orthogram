@@ -125,13 +125,14 @@ final class TrainingExerciseRepository extends ServiceEntityRepository
             ->getQuery()->getArrayResult();
     }
 
-    /** @return list<array{id: int, sectionName: string, title: string, practiced: int}> */
+    /** @return list<array{id: int, sectionName: string, title: string, revisionTitle: ?string, practiced: int}> */
     public function publishedTitles(string $sectionId, User $user): array
     {
         $attempt = 'SELECT a.id FROM '.TrainingExerciseAttempt::class.' a WHERE a.exercise = e AND a.user = :user';
 
         return $this->publishedInSection($sectionId)
-            ->select('e.id, s.name AS sectionName, e.title')
+            ->leftJoin('e.revisionCourse', 'revision')
+            ->select('e.id, s.name AS sectionName, e.title, revision.name AS revisionTitle')
             ->addSelect('CASE WHEN EXISTS ('.$attempt.') THEN 1 ELSE 0 END AS practiced')
             ->setParameter('user', $user)
             ->getQuery()->getArrayResult();

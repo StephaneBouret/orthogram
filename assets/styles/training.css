@@ -73,25 +73,61 @@ a.training-card:focus-visible {
     -webkit-text-stroke: 1px var(--orthogram-text);
 }
 
+.training-module-header {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .4rem;
+}
+
+.training-module-header h1 { font-size: clamp(2rem, 3.2vw, 3rem); font-weight: 700; }
+.training-module-count { margin: 0; font-size: 1.125rem; font-weight: 500; }
+
 .training-module-exercises {
-    --icon-amber: 12%;
-    --row-amber: 16%;
+    --ochre: #855100;
+    --apricot: #974525;
+    --plum: #734975;
+    --card-bg: var(--orthogram-surface);
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: minmax(0, 1fr);
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
 [data-bs-theme="dark"] .training-module-exercises {
-    --icon-amber: 16%;
-    --row-amber: 20%;
+    --ochre: #ffba54;
+    --apricot: #ffcb9e;
+    --plum: #d3b8f1;
+    --card-bg: color-mix(in srgb, var(--orthogram-bg) 94%, #acbfd2);
 }
 
+@media (min-width: 768px) {
+    .training-module-header { flex-direction: row; align-items: center; gap: 1.5rem; }
+    .training-module-count { border-inline-start: 2px solid var(--orthogram-border); padding-inline-start: 1.5rem; font-size: 1.25rem; }
+    .training-module-exercises { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1200px) {
+    .training-module-exercises { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.training-module-exercises li { display: grid; --notion-color: var(--ochre); }
+.training-module-exercises li:nth-child(6n + 2),
+.training-module-exercises li:nth-child(6n + 4) { --notion-color: var(--plum); }
+.training-module-exercises li:nth-child(6n + 1),
+.training-module-exercises li:nth-child(6n) { --notion-color: var(--apricot); }
+
 .training-module-exercises a {
-    display: flex;
-    align-items: center;
-    gap: .5rem;
-    padding: .5rem .75rem;
-    border-radius: .5rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 1fr;
+    gap: .5rem .75rem;
+    padding: .875rem 1rem;
+    border: 1px solid var(--orthogram-border);
+    border-radius: .875rem;
+    background: var(--card-bg);
     color: var(--orthogram-text);
     font-weight: 600;
     text-decoration: none;
@@ -100,26 +136,32 @@ a.training-card:focus-visible {
 
 .training-module-exercises a:hover,
 .training-module-exercises a:focus-visible {
-    background-color: color-mix(in srgb, var(--orthogram-brand) var(--row-amber), transparent);
+    border-color: var(--orthogram-brand);
+    background-color: color-mix(in srgb, var(--orthogram-brand) 12%, var(--card-bg));
 }
 
 .training-module-exercises a:focus-visible {
-    outline: 2px solid var(--orthogram-text);
-    outline-offset: 2px;
+    outline: 3px solid var(--orthogram-text);
+    outline-offset: 3px;
 }
 
+.training-notion {
+    grid-area: 1 / 1;
+    font: italic 700 clamp(2rem, 3vw, 2.5rem)/1.1 "Times New Roman", serif;
+    color: var(--notion-color);
+}
+
+.training-notion-long { font-size: clamp(1.5rem, 2.2vw, 1.8rem); text-wrap: balance; }
+.training-exercise-caption { grid-column: 1 / -1; line-height: 1.4; text-wrap: balance; }
+
 .training-module-exercise-icon {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 1.75rem;
-    height: 1.75rem;
-    border-radius: .375rem;
-    background-color: color-mix(in srgb, var(--orthogram-brand) var(--icon-amber), transparent);
+    grid-area: 1 / 2;
+    align-self: start;
+    line-height: 1;
     fill: currentColor;
 }
 
-.training-module-exercise-icon.practiced { background-color: transparent; }
+.training-module-exercise-icon svg { width: 1.5rem; height: 1.5rem; }
 
 .training-exercise turbo-frame { display: block; }
 @media (max-width: 575.98px) {
