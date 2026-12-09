@@ -164,6 +164,7 @@ a.training-card:focus-visible {
 .training-module-exercise-icon svg { width: 1.5rem; height: 1.5rem; }
 
 .training-exercise turbo-frame { display: block; }
+.training-instruction { white-space: pre-line; }
 @media (max-width: 575.98px) {
     .training-exercise .course-navigation {
         flex-basis: 100%;

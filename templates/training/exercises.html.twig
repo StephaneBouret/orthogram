@@ -45,8 +45,11 @@
                             </span>
                             {% if notion %}
                                 <span class="training-notion{{ notion|length > 17 ? ' training-notion-long' }}" aria-hidden="true">{{ notion }}</span>
+                                <span class="training-exercise-title training-exercise-caption">{{ exercise.title }}</span>
+                            {% else %}
+                                <span class="training-exercise-title training-notion training-notion-long">{{ exercise.title }}</span>
+                                <span class="training-exercise-caption">Exercice à trous</span>
                             {% endif %}
-                            <span class="{{ notion ? 'training-exercise-caption' : 'training-notion training-notion-long' }}">{{ exercise.title }}</span>
                         </a>
                     </li>
                 {% endfor %}

@@ -148,7 +148,7 @@ final class TrainingExerciseAdminTest extends WebTestCase
         $list = $this->client->request('GET', '/entrainement/exercices/modules/'.$this->module->getId());
         self::assertResponseIsSuccessful();
         self::assertSame(['Exercice 1', 'Exercice 2', 'Exercice 3', $title],
-            $list->filter('.training-module-exercises li a span:last-child')->each(static fn (Crawler $span) => $span->text()));
+            $list->filter('.training-module-exercises a .training-exercise-title')->extract(['_text']));
 
         $other = $this->em->getRepository(Sections::class)->findOneBy(['slug' => 'fondamentaux']);
         foreach ([[$this->module, 5], [$other, 1]] as [$section, $expected]) {
@@ -354,7 +354,7 @@ final class TrainingExerciseAdminTest extends WebTestCase
         self::assertSame($titles, array_map(static fn (TrainingExercise $e) => $e->getTitle(), $rows));
         $list = $this->client->request('GET', '/entrainement/exercices/modules/'.$this->module->getId());
         self::assertResponseIsSuccessful();
-        self::assertSame($publishedTitles ?? $titles, $list->filter('.training-module-exercises li a > span:last-child')->each(static fn (Crawler $span) => $span->text()));
+        self::assertSame($publishedTitles ?? $titles, $list->filter('.training-module-exercises a .training-exercise-title')->extract(['_text']));
     }
 
     /** @param list<string> $labels */

@@ -54,7 +54,7 @@
                     {% include 'training/_exercise_navigation.html.twig' with {neighbors: neighbors} only %}
                 </div>
             {% else %}
-                <p class="results-muted mb-3">{{ instruction }}</p>
+                <p class="training-instruction results-muted mb-3">{{ instruction }}</p>
                 {{ form_start(form, {attr: {autocomplete: 'off', 'data-controller': 'training-input'}}) }}
                     <ol class="results-card training-sentences" role="list">
                         {% for sentence in sentences %}

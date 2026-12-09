@@ -266,7 +266,9 @@ final class TrainingControllerTest extends WebTestCase
             self::assertCount(1, $row->filter('a'));
             self::assertCount(1, $row->filter('a[href][data-turbo-prefetch="false"] svg[aria-hidden="true"]'));
 
-            return $row->text();
+            self::assertSame('Exercice à trous', $row->filter('.training-exercise-caption')->text());
+
+            return $row->filter('.training-notion')->text();
         });
         self::assertSame(['Premier titre <em>brut</em>', 'À égalité', 'En dernier'], $titles);
         self::assertSelectorExists('main ul a[href="/entrainement/exercices/'.$earlier->getId().'"]');
@@ -406,14 +408,18 @@ final class TrainingControllerTest extends WebTestCase
         $source = FillBlanksDocument::read(file_get_contents(__DIR__.'/../Fixtures/TrainingExercise/orthogram-module-1-a-et-a.json'));
         $exercise = $this->exercise($section, 'Distinguer « a » et « à »', 1);
         $exercise->setSentences($source['sentences']);
-        $exercise->setInstruction($source['instruction']);
+        $instruction = $source['instruction']."\n1. Exemple <em>à compléter</em>";
+        $exercise->setInstruction($instruction);
         $this->em->flush();
 
         $module = $this->client->request('GET', '/entrainement/exercices/modules/'.$section->getId());
+        self::assertSelectorTextSame('.training-notion', 'a / à');
+        self::assertSelectorTextSame('.training-exercise-caption', $exercise->getTitle());
         $page = $this->client->click($module->selectLink($exercise->getTitle())->link());
         self::assertResponseIsSuccessful();
         self::assertSelectorTextSame('h1', $exercise->getTitle());
-        self::assertSelectorTextSame('main .results-muted', $source['instruction']);
+        self::assertSame($instruction, $page->filter('.training-instruction')->text(normalizeWhitespace: false));
+        self::assertSelectorNotExists('.training-instruction em');
         self::assertSelectorExists('.navbar a.active[href="/entrainement"]');
         self::assertSame(['Entraînement', 'Exercices interactifs', 'Module 1'], $page->filter('main .breadcrumb a')->extract(['_text']));
         self::assertSelectorCount(12, '.training-gap');
