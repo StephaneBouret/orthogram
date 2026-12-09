@@ -41,7 +41,7 @@
                                 <summary>Pourquoi ?<span class="visually-hidden"> Explications de la phrase {{ loop.index }}</span></summary>
                                 <ul class="mt-2">
                                     {% for part in sentence|filter(part => part.gap is defined) %}
-                                        <li data-gap="{{ part.gap }}"><strong>Trou {{ part.number }} · {{ part.expected }}</strong> — {{ part.explanation }}</li>
+                                        <li data-gap="{{ part.gap }}"><strong>Réponse {{ part.number }} · {{ part.expected }}</strong> — {{ part.explanation }}</li>
                                     {% endfor %}
                                 </ul>
                             </details>

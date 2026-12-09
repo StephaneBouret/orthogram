@@ -444,9 +444,12 @@ final class TrainingControllerTest extends WebTestCase
         self::assertSelectorTextContains('.training-error[data-gap="s2g3"]', 'Trou 3 · Réponse incorrecte');
         self::assertSelectorCount(5, 'details');
         foreach ($source['sentences'] as $sentence) {
+            $number = 0;
             foreach ($sentence['segments'] as $part) {
                 if (isset($part['gap'])) {
-                    self::assertSelectorTextContains('details li[data-gap="'.$part['gap'].'"]', $part['explanation']);
+                    $selector = 'details li[data-gap="'.$part['gap'].'"]';
+                    self::assertSelectorTextSame($selector.' strong', sprintf('Réponse %d · %s', ++$number, $part['answer']));
+                    self::assertSelectorTextContains($selector, $part['explanation']);
                 }
             }
         }
