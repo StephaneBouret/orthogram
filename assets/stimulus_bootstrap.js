@@ -23,11 +23,11 @@ import QuizController from './controllers/quiz_controller.js';
 import ResultChartController from './controllers/result_chart_controller.js';
 import CourseBookmarkController from './controllers/course_bookmark_controller.js';
 import DictationWritingController from './controllers/dictation_writing_controller.js';
-import DictationPhaseController from './controllers/dictation_phase_controller.js';
+import DictationResultController from './controllers/dictation_result_controller.js';
 
 const app = startStimulusApp();
 app.register('dictation-writing', DictationWritingController);
-app.register('dictation-phase', DictationPhaseController);
+app.register('dictation-result', DictationResultController);
 app.register('course-bookmark', CourseBookmarkController);
 app.register('result-chart', ResultChartController);
 // register any custom, 3rd party controllers here

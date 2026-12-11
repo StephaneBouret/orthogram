@@ -27,7 +27,7 @@ try {
     $em = $database->manager();
     [, $dictation, , $course] = App\Tests\Support\DictationFactory::create($em);
     $section = $course->getSection();
-    $section->setSlug('section')->setName('Section de recette');
+    $section->setPosition(2)->setSlug('section')->setName('Section de recette');
     $section->getProgram()->setSlug('lot6');
     $course->setSlug('cours')->setName('Cours requis avec un titre suffisamment long pour vérifier la navigation sur un petit écran')->setPartialFileName('lot6.html.twig');
     $foundation = (new App\Entity\Sections())->setName('Fondamentaux')->setSlug('base')->setProgram($section->getProgram())->setPosition(1);
@@ -40,8 +40,8 @@ try {
     $em->persist($user);
     $em->persist($subscription);
     $em->flush();
-    if (!in_array($dictation->getId(), $user->getDictationPrerequisites() ?? [], true)) {
-        throw new LogicException('Le compte neuf doit être inscrit par le listener réel.');
+    if (null !== $user->getDictationPrerequisites()) {
+        throw new LogicException('Un compte neuf doit pouvoir choisir librement la dictée.');
     }
     mkdir($_SERVER['COURSE_STORAGE_DIR'].'/files');
     file_put_contents($_SERVER['COURSE_STORAGE_DIR'].'/files/lot6.html.twig', '<p>Contenu de cours synthétique lot 6.</p>');

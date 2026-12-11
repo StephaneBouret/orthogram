@@ -39,20 +39,18 @@ final class DictationController extends AbstractController
     }
 
     #[Route('/{id}', name: 'entry', requirements: ['id' => '\d+'], methods: ['GET'])]
-    public function entry(int $id, \App\Services\Dictation\DictationJourney $journey): Response
+    public function entry(int $id): Response
     {
-        return $this->respond(function () use ($id, $journey): Response {
+        return $this->respond(function () use ($id): Response {
             $actor = $this->actor();
             $dictation = $this->dictation($id);
-            $attempt = $this->em->getRepository(DictationAttempt::class)->findOneBy(['user' => $actor, 'dictation' => $dictation]);
+            $attempt = $this->em->getRepository(DictationAttempt::class)->findOneBy(['user' => $actor, 'dictation' => $dictation], ['number' => 'DESC']);
             if (null !== $attempt) {
                 return $this->redirectToRoute('app_dictation_write', ['id' => $attempt->getId()]);
             }
 
             return $this->render('dictation/entry.html.twig', [
                 'dictationId' => $id,
-                'isPrerequisite' => $journey->isLocked($actor, $dictation->getSection()),
-                'sectionName' => $dictation->getSection()->getName(),
             ]);
         });
     }
@@ -80,16 +78,43 @@ final class DictationController extends AbstractController
             $section = $attempt->getDictation()->getSection();
 
             $template = match ($data['state']) {
-                'awaiting_courses', 'reviewing' => 'dictation/closed.html.twig',
                 'completed' => 'dictation/completed.html.twig',
                 'writing', 'self_correction', 'resuming' => 'dictation/write.html.twig',
                 default => throw new HttpException(409, 'Phase indisponible.'),
             };
 
+            $history = [];
+            if (DictationState::Completed === $attempt->getState()) {
+                $history = $this->em->createQueryBuilder()->select('a.id, a.number, a.state')->from(DictationAttempt::class, 'a')
+                    ->where('a.user = :user AND a.dictation = :dictation')->setParameter('user', $actor)
+                    ->setParameter('dictation', $attempt->getDictation())->orderBy('a.number', 'DESC')->getQuery()->getArrayResult();
+            }
+
             return $this->render($template, [
+                'history' => $history,
                 'writing' => $data,
+                'moduleUrl' => $section->getPublishedCourses()->isEmpty() ? null : $this->generateUrl('app_course_program_summary', ['slug' => $section->getProgram()->getSlug(), 'section' => $section->getId()]),
                 'summaryUrl' => $this->generateUrl('app_course_program_summary', ['slug' => $section->getProgram()->getSlug()]),
             ]);
+        });
+    }
+
+    #[Route('/tentatives/{id}/refaire', name: 'retry', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function retry(int $id, Request $request): Response
+    {
+        return $this->respond(function () use ($id, $request): Response {
+            $actor = $this->actor();
+            $this->owned($id, $actor);
+            $number = $request->request->getInt('number');
+            $this->csrf('dictation_retry_'.$id.'_'.$number, $request->request->get('_token'));
+            try {
+                $next = $this->attempts->retry($actor, $id, $number, $this->storage);
+            } catch (\Symfony\Component\HttpKernel\Exception\ConflictHttpException $error) {
+                $this->addFlash('warning', $error->getMessage());
+                $next = $id;
+            }
+
+            return $this->redirectToRoute('app_dictation_write', ['id' => $next], Response::HTTP_SEE_OTHER);
         });
     }
 

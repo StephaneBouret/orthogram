@@ -1,5 +1,7 @@
 # Dictées — lot 2A : persistance et transitions serveur
 
+> Contrat historique. Les états, la clôture et l’unicité des essais suivent désormais le [contrat des dictées facultatives](dictation_lot5_contract.md).
+
 État de départ vérifié le 16 octobre 2026 : branche `preprod`, commit
 `dd63412c0bb8f2df9c92c00dec9f8e1a7deb13e6`, contrat `orthogram-dictation-v1`.
 L'archive `orthogram_dictees_lot1_revue.zip` reste non suivie et inchangée.

@@ -187,11 +187,12 @@ final class ExerciseCompletionTest extends WebTestCase
         yield ['missing'];
     }
 
-    public function testLockedSharedCourseDoesNotInheritExerciseAuthorization(): void
+    public function testSharedExerciseAllowsOptionalDictationButRequiresPublishedCourse(): void
     {
-        [, $dictation, , $locked] = DictationFactory::create($this->em());
-        $locked->setContentType(CourseContentType::Exercise)->setExercice($this->em()->find(Exercice::class, $this->exerciseId));
+        [, $dictation, , $shared] = DictationFactory::create($this->em());
+        $shared->setContentType(CourseContentType::Exercise)->setExercice($this->em()->find(Exercice::class, $this->exerciseId));
         $user = QuizPlayerFactory::user('locked-exercise@example.test')->setRoles(['ROLE_USER']);
+        $user->enrollDictationJourney([$dictation->getId()]);
         $subscription = (new Subscription())->setEmail($user->getEmail())->setStatus(SubscriptionStatus::ACTIVE)->setIsLifetime(true);
         $user->addSubscription($subscription);
         $this->em()->persist($user);
@@ -201,18 +202,18 @@ final class ExerciseCompletionTest extends WebTestCase
         $this->client->loginUser($user);
         $page = $this->client->request('GET', self::URL);
         $this->token = $page->filter('[data-controller="click-words"]')->attr('data-click-words-token-value');
-        $this->submit(['yes'], $locked->getId());
+        self::assertTrue($this->submit(['yes'], $shared->getId())['courseCompleted']);
+        $this->em()->find(Courses::class, $shared->getId())->setIsPublished(false);
+        $this->em()->flush();
+        $this->submit(['yes'], $shared->getId());
         self::assertResponseStatusCodeSame(403);
-        self::assertSame(0, $this->em()->getRepository(ExerciceAttempt::class)->count([]));
-        self::assertSame(0, $this->em()->getRepository(Lesson::class)->count([]));
         self::assertTrue($this->submit(['yes'])['courseCompleted']);
-        // The remaining published association is locked by a dictation prerequisite.
         $this->em()->find(Courses::class, $this->courseId)->setIsPublished(false);
         $this->em()->flush();
         $this->submit(['yes'], standalone: true);
         self::assertResponseStatusCodeSame(403);
-        self::assertSame(1, $this->em()->getRepository(ExerciceAttempt::class)->count([]));
-        self::assertSame(1, $this->em()->getRepository(Lesson::class)->count([]));
+        self::assertSame(2, $this->em()->getRepository(ExerciceAttempt::class)->count([]));
+        self::assertSame(2, $this->em()->getRepository(Lesson::class)->count([]));
     }
 
     public function testInvalidCsrfAndUnauthorizedUserCannotWrite(): void

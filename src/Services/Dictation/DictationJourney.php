@@ -9,13 +9,14 @@ use App\Entity\DictationAttempt;
 use App\Entity\DictationVersion;
 use App\Entity\Sections;
 use App\Entity\User;
+use App\Enum\DictationState;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 /** Read-only pedagogical facts, never an authorization or a workflow transition.
- * @phpstan-type Journey array{dictation: Dictation, attempt: ?DictationAttempt, locked: bool}
+ * @phpstan-type Journey array{dictation: Dictation, attempt: ?DictationAttempt, completed: ?DictationAttempt}
  */
 final class DictationJourney
 {
@@ -30,7 +31,7 @@ final class DictationJourney
     ) {
     }
 
-    /** @return array{dictation: Dictation, attempt: ?DictationAttempt, locked: bool}|null */
+    /** @return array{dictation: Dictation, attempt: ?DictationAttempt, completed: ?DictationAttempt}|null */
     public function forSection(User $user, Sections $section): ?array
     {
         if (!$this->enabled || null === $user->getId() || null === $section->getId()) {
@@ -60,7 +61,13 @@ final class DictationJourney
         if (null === $dictation) {
             return null;
         }
-        $attempt = $this->em->getRepository(DictationAttempt::class)->findOneBy(['user' => $user, 'dictation' => $dictation]);
+        $repository = $this->em->getRepository(DictationAttempt::class);
+        $criteria = ['user' => $user, 'dictation' => $dictation];
+        $attempt = $repository->findOneBy($criteria, ['number' => 'DESC']);
+        $completed = $attempt;
+        if (null !== $attempt && DictationState::Completed !== $attempt->getState()) {
+            $completed = $repository->findOneBy($criteria + ['state' => DictationState::Completed], ['number' => 'DESC']);
+        }
         if (null === $attempt) {
             // The most recent published version is exactly the one start() will use.
             $version = $this->em->getRepository(DictationVersion::class)->createQueryBuilder('v')
@@ -71,14 +78,6 @@ final class DictationJourney
             }
         }
 
-        return ['dictation' => $dictation, 'attempt' => $attempt,
-            'locked' => !in_array('ROLE_ADMIN', $user->getRoles(), true)
-                && in_array($dictation->getId(), $user->getDictationPrerequisites() ?? [], true)
-                && !($attempt?->isPrerequisiteSatisfied() ?? false)];
-    }
-
-    public function isLocked(User $user, Sections $section): bool
-    {
-        return $this->forSection($user, $section)['locked'] ?? false;
+        return ['dictation' => $dictation, 'attempt' => $attempt, 'completed' => $completed];
     }
 }

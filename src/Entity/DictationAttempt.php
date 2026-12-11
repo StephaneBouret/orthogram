@@ -8,6 +8,7 @@ use App\Doctrine\Type\UtcDateTimeImmutableType;
 use App\Enum\DictationAction;
 use App\Enum\DictationState;
 use App\Services\Dictation\CorrectionContract;
+use App\Services\Dictation\CorrectionResult;
 use App\Services\Dictation\DictationCorrector;
 use App\Services\Dictation\DictationTokenizer;
 use Doctrine\DBAL\Types\Types;
@@ -18,7 +19,8 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 /** Internal aggregate. Never serialize this entity into a learner response. */
 #[ORM\Entity]
 #[ORM\HasLifecycleCallbacks]
-#[ORM\UniqueConstraint(name: 'UNIQ_DICTATION_ATTEMPT', fields: ['user', 'dictation'])]
+#[ORM\UniqueConstraint(name: 'UNIQ_DICTATION_TRY', fields: ['user', 'dictation', 'number'])]
+#[ORM\UniqueConstraint(name: 'UNIQ_DICTATION_ACTIVE', fields: ['user', 'dictation', 'activeSlot'])]
 class DictationAttempt
 {
     #[ORM\Id]
@@ -40,6 +42,12 @@ class DictationAttempt
 
     #[ORM\Column(length: 32, enumType: DictationState::class)]
     private DictationState $state = DictationState::Writing;
+
+    #[ORM\Column]
+    private int $number;
+
+    #[ORM\Column(nullable: true)]
+    private ?int $activeSlot = 1;
 
     #[ORM\Column]
     private int $revision = 0;
@@ -93,11 +101,12 @@ class DictationAttempt
     #[ORM\Column(type: UtcDateTimeImmutableType::NAME, nullable: true)]
     private ?\DateTimeImmutable $finalizedAt = null;
 
-    public function __construct(User $user, DictationVersion $version, bool $sectionStarted)
+    public function __construct(User $user, DictationVersion $version, bool $sectionStarted, int $number = 1)
     {
         if (!$version->isPublished()) {
             throw new \DomainException('La tentative exige une version éditoriale figée.');
         }
+        $this->number = $number;
         $this->user = $user;
         $this->version = $version;
         $this->dictation = $version->getDictation();
@@ -105,13 +114,9 @@ class DictationAttempt
         $this->createdAt = $this->updatedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
-    /** Only called with server-derived completion under the persistence service's transaction. */
-    public function transition(DictationAction $action, int $expectedRevision, ?string $copy, bool $coursesComplete, bool $sectionStarted, DictationCorrector $engine, DictationTokenizer $tokenizer): void
+    /** Only called with server-derived course activity under the persistence service's transaction. */
+    public function transition(DictationAction $action, int $expectedRevision, ?string $copy, bool $sectionStarted, DictationCorrector $engine, DictationTokenizer $tokenizer): void
     {
-        // An old receipt never grants access after a course validation was revoked.
-        if (in_array($action, [DictationAction::Resume, DictationAction::Finalize], true)) {
-            $this->requireCourses($coursesComplete);
-        }
         $receipt = hash('sha256', json_encode([$action->value, $expectedRevision, $copy], JSON_THROW_ON_ERROR));
         if (($this->receipts[$action->value] ?? null) === $receipt) {
             return;
@@ -132,9 +137,9 @@ class DictationAttempt
                 $this->initialCopy = $this->draft = $copy;
                 $this->initialResult = $feedback;
                 $this->initialEvaluatedAt = $now;
-                $this->state = $feedback['noErrors'] ? DictationState::AwaitingCourses : DictationState::SelfCorrection;
+                $this->state = $feedback['noErrors'] ? DictationState::Completed : DictationState::SelfCorrection;
                 if ($feedback['noErrors']) {
-                    $this->closedAt = $now;
+                    $this->closedAt = $this->finalizedAt = $now;
                 }
                 break;
             case DictationAction::Close:
@@ -143,38 +148,28 @@ class DictationAttempt
                 unset($feedback['issues']);
                 $this->correctedCopy = $this->draft = $copy;
                 $this->correctedResult = $feedback;
-                $this->closedAt = $now;
-                $this->state = DictationState::AwaitingCourses;
+                $this->closedAt = $this->finalizedAt = $now;
+                $this->state = DictationState::Completed;
                 break;
             case DictationAction::Resume:
-                $this->requireState(DictationState::AwaitingCourses);
-                $this->requireCourses($coursesComplete);
-                if (null !== $copy) {
-                    throw new \InvalidArgumentException('La reprise utilise la copie clôturée.');
-                }
-                $this->draft = $this->getClosedCopy() ?? throw new \LogicException('Copie clôturée absente.');
-                $this->state = $this->closedWithoutErrors() ? DictationState::Reviewing : DictationState::Resuming;
-                $this->resumedAt = $now;
-                break;
+                throw new ConflictHttpException('Cette étape a été supprimée. Rechargez votre dictée.');
             case DictationAction::Finalize:
-                $this->requireState(DictationState::Resuming, DictationState::Reviewing);
-                $this->requireCourses($coursesComplete);
-                if (DictationState::Reviewing === $this->state) {
-                    if (null !== $copy) {
-                        throw new \InvalidArgumentException('Le bilan réutilise le résultat sans erreur.');
-                    }
-                } else {
-                    $feedback = $this->evaluate($copy, $engine, $tokenizer);
-                    unset($feedback['issues']);
-                    $this->finalCopy = $this->draft = $copy;
-                    $this->finalResult = $feedback;
-                }
+                // Only an already existing, edited legacy draft can reach this action.
+                $this->requireState(DictationState::Resuming);
+                $this->validateCopy($copy, $tokenizer, false);
+                $feedback = $this->correctCopy($copy, $engine)->publicFeedback();
+                unset($feedback['issues']);
+                $this->finalCopy = $this->draft = $copy;
+                $this->finalResult = $feedback;
                 $this->finalizedAt = $now;
                 $this->state = DictationState::Completed;
                 break;
         }
+        if (null !== $this->activeSlot && DictationState::Completed === $this->state) {
+            $this->activeSlot = null;
+        }
         // Detection stays open through initial closure, never through the normal course phase.
-        if (null === $this->resumedAt && null === $this->finalizedAt && $sectionStarted) {
+        if (null === $this->resumedAt && $sectionStarted) {
             $this->latePassage = true;
         }
         // A save is replayable only until the next accepted mutation, including finalization.
@@ -188,13 +183,6 @@ class DictationAttempt
     {
         if (!in_array($this->state, $states, true)) {
             throw new ConflictHttpException('Transition interdite dans cet état.');
-        }
-    }
-
-    private function requireCourses(bool $complete): void
-    {
-        if (!$complete) {
-            throw new ConflictHttpException('Validez tous les cours de la section avant cette transition.');
         }
     }
 
@@ -213,11 +201,26 @@ class DictationAttempt
     private function evaluate(?string $copy, DictationCorrector $engine, DictationTokenizer $tokenizer): array
     {
         $this->validateCopy($copy, $tokenizer, true);
+
+        return $this->correctCopy($copy, $engine)->publicFeedback();
+    }
+
+    /** @return list<array{domain: string, type: string, start: int, end: int}> */
+    public function resultIssues(DictationCorrector $engine): array
+    {
+        $this->requireState(DictationState::Completed);
+        $copy = $this->getFinalCopy() ?? $this->getClosedCopy() ?? throw new \LogicException('Copie clôturée absente.');
+
+        return $this->correctCopy($copy, $engine)->publicFeedback()['issues'];
+    }
+
+    private function correctCopy(string $copy, DictationCorrector $engine): CorrectionResult
+    {
         if (CorrectionContract::VERSION !== $this->version->getContractVersion()) {
             throw new \DomainException('Contrat de correction non pris en charge.');
         }
 
-        return $engine->correct($this->version->getCanonicalText(), $copy, $this->version->getVariants())->publicFeedback();
+        return $engine->correct($this->version->getCanonicalText(), $copy, $this->version->getVariants());
     }
 
     #[ORM\PreUpdate]
@@ -228,6 +231,11 @@ class DictationAttempt
                 throw new \DomainException('Les données figées de la tentative sont immuables.');
             }
         }
+    }
+
+    public function getNumber(): int
+    {
+        return $this->number;
     }
 
     public function getId(): ?int
@@ -288,11 +296,6 @@ class DictationAttempt
     public function isPrerequisiteSatisfied(): bool
     {
         return null !== $this->closedAt;
-    }
-
-    public function closedWithoutErrors(): bool
-    {
-        return true === ($this->getClosedResult()['noErrors'] ?? false);
     }
 
     /** @return array<string, mixed>|null */

@@ -131,7 +131,7 @@ final class DictationControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         // HTML parsers discard the first LF after <textarea>; the template supplies that LF.
         self::assertSame($copy, $this->client->getCrawler()->filter('#dictation-copy')->text(null, false));
-        self::assertSelectorTextContains('#dictation-count', '5 / 3');
+        self::assertSelectorTextSame('#dictation-count', 'Votre copie : 5 mots · Texte dicté : 3 mots');
     }
 
     public function testGetDoesNotCreateCsrfAndActionAllowlist(): void
@@ -176,7 +176,34 @@ final class DictationControllerTest extends WebTestCase
         self::assertSame($source->getId(), $attempts[0]->getVersion()->getId());
         $this->save($url, $token, 0, 'Saisie');
         self::assertSame(['revision', 'wordCount', 'referenceWordCount'], array_keys(json_decode($this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)));
+        $this->client->request('GET', $url);
+        $this->submitTransition($url, 'evaluer', $this->transitionToken(), 1, 'L’école ouvre.');
+        $crawler = $this->client->request('GET', $url);
+        $this->client->submit($crawler->selectButton('Refaire la dictée')->form());
+        $this->client->followRedirect();
+        self::assertSelectorTextSame('main h1', $source->getTitle());
+        self::assertSelectorTextSame('#dictation-copy', '');
         $other->close();
+    }
+
+    public function testUnavailableMediaPreservesCompletedResult(): void
+    {
+        [$url] = $this->start();
+        $this->submitTransition($url, 'evaluer', $this->transitionToken(), 0, 'L’école ouvre.');
+        $crawler = $this->client->request('GET', $url);
+        $storage = DictationAudioFixture::storage();
+        $path = $storage->resolve($this->version->getWritingAudio());
+        rename($path, $path.'.absent');
+        try {
+            $this->client->submit($crawler->selectButton('Refaire la dictée')->form());
+            self::assertResponseRedirects($url, 303);
+            $this->client->followRedirect();
+            self::assertSelectorTextContains('body', 'Les pistes de cette version sont indisponibles');
+            self::assertSelectorTextSame('#dictation-corrected-text', 'L’école ouvre.');
+            self::assertSame(1, self::$database->manager()->getRepository(DictationAttempt::class)->count(['user' => $this->user]));
+        } finally {
+            rename($path.'.absent', $path);
+        }
     }
 
     public function testPrivateMediaRangeHeadAndForeignOwnership(): void
@@ -250,6 +277,8 @@ final class DictationControllerTest extends WebTestCase
             $this->submitTransition($url, $action, $token, 0, 'Refusé');
             self::assertResponseStatusCodeSame($status);
         }
+        $this->client->request('POST', $url.'/refaire');
+        self::assertResponseStatusCodeSame($status);
         $this->client->request('POST', $this->entry().'/commencer');
         self::assertResponseStatusCodeSame($status);
         $other->close();
@@ -318,154 +347,53 @@ final class DictationControllerTest extends WebTestCase
         $em->close();
     }
 
-    private function phaseToken(): string
+    /** @return array<mixed> */
+    private function renderedIssues(): array
     {
-        return $this->client->getCrawler()->filter('[data-dictation-phase-token-value]')->attr('data-dictation-phase-token-value');
+        $attribute = 'data-dictation-writing-issues-value';
+
+        return json_decode($this->client->getCrawler()->filter('['.$attribute.']')->attr($attribute), true, flags: JSON_THROW_ON_ERROR);
     }
 
-    #[DataProvider('postCourseCases')]
-    public function testPostCourseJourney(bool $initialPerfect, string $closed, bool $reviewing, bool $explanations): void
+    /** @param list<array{string, string, int, int}> $ranges */
+    #[DataProvider('closedCopyCases')]
+    public function testCompletedReconstructsOnlyRemainingIssues(string $closed, array $ranges): void
     {
-        if (!$explanations) {
-            $editor = new DictationEditorialService($this->em, new DictationCorrector(), DictationAudioFixture::storage());
-            $next = $editor->cloneVersion($this->version, $this->version->getRevision());
-            $next->edit('Sans explications', 'L’école ouvre.', null);
-            $editor->saveDraft($next, $next->getRevision());
-            $editor->publish($next, $next->getRevision());
-        }
+        $reference = "😀 L’école ouvre.\nLes enfants chantent.";
+        $initial = "😀 L’ecole débute.\nLes enfans chante.";
+        $editor = new DictationEditorialService($this->em, new DictationCorrector(), DictationAudioFixture::storage());
+        $version = $editor->cloneVersion($this->version, $this->version->getRevision());
+        $version->edit('Reprise', $reference, 'EXPLICATION_PRIVEE', [['referenceIndex' => 2, 'alternatives' => ['débute', 'salue']]], true);
+        $editor->saveDraft($version, $version->getRevision());
+        $editor->publish($version, $version->getRevision());
         [$url, $saveToken] = $this->start();
-        $evaluateToken = $this->transitionToken();
-        $initial = $initialPerfect ? 'L’école ouvre.' : 'L’ ouvre.';
-        $this->submitTransition($url, 'evaluer', $evaluateToken, 0, $initial);
+        $this->submitTransition($url, 'evaluer', $this->transitionToken(), 0, $initial);
+        $this->client->request('GET', $url);
+        self::assertCount(3, $this->renderedIssues());
+        $this->submitTransition($url, 'terminer', $this->transitionToken(), 1, $closed);
         self::assertResponseIsSuccessful();
-        $revision = 1;
-        if (!$initialPerfect) {
-            $this->client->request('GET', $url);
-            $this->submitTransition($url, 'terminer', $this->transitionToken(), $revision++, $closed);
+        // Historical storage format: the persisted closure contains a summary only.
+        $other = self::$database->manager();
+        $attempt = $other->getRepository(DictationAttempt::class)->findOneBy(['user' => $this->user->getId()]);
+        self::assertSame($closed, $attempt->getClosedCopy());
+        self::assertArrayNotHasKey('issues', $attempt->getClosedResult());
+        $other->close();
+        $issues = array_map(static fn (array $range): array => array_combine(['domain', 'type', 'start', 'end'], $range), $ranges);
+        foreach ([false, true, false] as $done) {
+            $this->lessons($done);
+            $crawler = $this->client->request('GET', $url);
             self::assertResponseIsSuccessful();
-        }
-        $this->client->request('GET', $url);
-        self::assertSelectorNotExists('[data-controller="dictation-phase"]');
-        self::assertSelectorTextContains('main', 'après validation');
-        $this->lessons(false); // STUDY/visits do not unlock Resume.
-        $this->client->request('GET', $url);
-        self::assertSelectorNotExists('[data-controller="dictation-phase"]');
-        $this->lessons(true);
-        $this->client->request('GET', $url);
-        $resumeToken = $this->phaseToken();
-        self::assertSelectorExists('#dictation-closed-copy'); // GET never resumes.
-        $this->lessons(false);
-        $this->submitTransition($url, 'reprendre', $resumeToken, $revision, null);
-        self::assertResponseStatusCodeSame(409);
-        $this->lessons(true);
-        foreach (['reprendre', 'finaliser'] as $action) {
-            $this->client->request('GET', $url.'/'.$action);
-            self::assertResponseStatusCodeSame(405);
-            $this->submitTransition($url, $action, 'invalid', $revision, null);
-            self::assertResponseStatusCodeSame(403);
-        }
-        $this->submitTransition($url, 'reprendre', $resumeToken, $revision, null);
-        self::assertResponseIsSuccessful();
-        $resumeRevision = $revision++;
-        $this->submitTransition($url, 'reprendre', $resumeToken, $resumeRevision, null);
-        self::assertResponseIsSuccessful();
-        $this->client->request('GET', $url);
-        $finalToken = $reviewing ? $this->phaseToken() : $this->transitionToken();
-        self::assertSelectorNotExists('[data-dictation-writing-issues-value]');
-        self::assertSelectorNotExists('#dictation-corrected-text');
-        self::assertStringNotContainsString('SECRET_CORRECTION_TEST', $this->client->getResponse()->getContent());
-        if ($reviewing) {
             self::assertSelectorNotExists('#dictation-copy');
-            self::assertSelectorTextContains('main', 'sans nouvelle saisie');
-            $finalCopy = null;
-            $this->submitTransition($url, 'finaliser', $finalToken, $revision, 'Copie interdite');
-            self::assertResponseStatusCodeSame(422);
-        } else {
-            self::assertSelectorTextSame('#dictation-copy', $closed);
-            self::assertSelectorTextContains('label[for="dictation-copy"]', 'Votre dictée après les cours');
-            $this->client->request('HEAD', $url.'/audio/writing');
-            self::assertResponseIsSuccessful();
-            $this->save($url, $saveToken, $revision, 'Brouillon après cours');
-            self::assertResponseIsSuccessful();
-            $this->save($url, $saveToken, $revision++, 'Brouillon après cours');
-            self::assertResponseIsSuccessful();
-            $this->client->request('GET', $url);
-            self::assertSelectorTextSame('#dictation-copy', 'Brouillon après cours');
-            $finalCopy = "Erreur restante.\n<script>copie</script>";
-            $this->submitTransition($url, 'finaliser', $finalToken, $revision - 1, $finalCopy);
-            self::assertResponseStatusCodeSame(409);
+            self::assertSame(['copy' => $closed, 'issues' => $issues], json_decode($crawler->filter('#dictation-final-copy')->attr('data-dictation-result-feedback-value'), true, flags: JSON_THROW_ON_ERROR));
+            self::assertSame($reference, $crawler->filter('#dictation-corrected-text')->text(null, false));
         }
-        // A new publication cannot replace the version attached to this attempt.
-        $other = self::$database->manager();
-        $attempt = $other->getRepository(DictationAttempt::class)->findOneBy(['user' => $this->user->getId()]);
-        $source = $attempt->getVersion();
-        $editor = new DictationEditorialService($other, new DictationCorrector(), DictationAudioFixture::storage());
-        $next = $editor->cloneVersion($source, $source->getRevision());
-        $next->edit('Nouvelle publication', 'NOUVELLE_REFERENCE.', 'NOUVELLES_EXPLICATIONS');
-        $editor->saveDraft($next, $next->getRevision());
-        $editor->publish($next, $next->getRevision());
-        $other->close();
-        $this->lessons(false);
-        $this->submitTransition($url, 'finaliser', $finalToken, $revision, $finalCopy);
-        self::assertResponseStatusCodeSame(409);
-        $this->lessons(true);
-        $this->submitTransition($url, 'finaliser', $finalToken, $revision, $finalCopy);
-        self::assertResponseIsSuccessful();
-        $this->submitTransition($url, 'finaliser', $finalToken, $revision, $finalCopy);
-        self::assertResponseIsSuccessful();
-        self::assertJsonStringEqualsJsonString(json_encode(['revision' => $revision + 1, 'state' => 'completed'], JSON_THROW_ON_ERROR), $this->client->getResponse()->getContent());
-        $this->submitTransition($url, 'evaluer', $evaluateToken, 0, $initial);
-        self::assertResponseIsSuccessful();
-        self::assertSame(['revision', 'state'], array_keys(json_decode($this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR)));
-        $this->client->request('GET', $url);
-        self::assertSelectorTextSame('#dictation-corrected-text', 'L’école ouvre.');
-        self::assertSame($finalCopy ?? $closed, $this->client->getCrawler()->filter('#dictation-final-copy')->text(null, false));
-        self::assertSelectorNotExists('#dictation-final-copy script');
-        self::assertSelectorNotExists('[data-dictation-writing-issues-value]');
-        self::assertSame($explanations ? 1 : 0, $this->client->getCrawler()->filter('#dictation-explanations')->count());
-        self::assertStringNotContainsString('NOUVELLE_REFERENCE', $this->client->getResponse()->getContent());
-        $summary = $this->client->getCrawler()->filter('.dictation-summary')->text();
-        $this->client->request('GET', $url);
-        self::assertSelectorTextSame('.dictation-summary', $summary);
-        $this->save($url, $saveToken, $revision + 1, 'Interdit');
-        self::assertResponseStatusCodeSame(409);
-        $this->submitTransition($url, 'evaluer', $evaluateToken, $revision + 1, 'Interdit');
-        self::assertResponseStatusCodeSame(409);
-        $this->client->request('GET', $url.'/audio/writing');
-        self::assertResponseStatusCodeSame(409);
-        $this->lessons(false);
-        foreach ([['reprendre', $resumeToken, $resumeRevision, null], ['finaliser', $finalToken, $revision, $finalCopy]] as [$action, $token, $r, $copy]) {
-            $this->submitTransition($url, $action, $token, $r, $copy);
-            self::assertResponseStatusCodeSame(409); // Even exact receipts recheck current completion.
-        }
-        $this->client->request('GET', $url);
-        self::assertResponseIsSuccessful();
-        self::assertSelectorNotExists('#dictation-corrected-text');
-        self::assertSelectorNotExists('#dictation-explanations');
-        self::assertSelectorTextSame('.dictation-summary', $summary);
-        $other = self::$database->manager();
-        $attempt = $other->getRepository(DictationAttempt::class)->findOneBy(['user' => $this->user->getId()]);
-        self::assertSame($reviewing, null === $attempt->getFinalResult());
-        self::assertSame($source->getId(), $attempt->getVersion()->getId());
-        self::assertSame($revision + 1, $attempt->getRevision());
-        [$foreign] = DictationFactory::create($other);
-        $this->client->loginUser($foreign);
-        $this->client->request('GET', $url);
-        self::assertResponseStatusCodeSame(404);
-        foreach (['reprendre', 'finaliser'] as $action) {
-            $this->submitTransition($url, $action, $finalToken, $revision, null);
-            self::assertResponseStatusCodeSame(404);
-        }
-        $other->close();
     }
 
-    /** @return iterable<string, array{bool, string, bool, bool}> */
-    public static function postCourseCases(): iterable
+    /** @return iterable<string, array{string, list<array{string, string, int, int}>}> */
+    public static function closedCopyCases(): iterable
     {
-        yield 'initial perfect' => [true, 'L’école ouvre.', true, true];
-        yield 'self corrected perfect without explanations' => [false, 'L’école ouvre.', true, false];
-        yield '100 percent with punctuation error' => [false, 'L’école ouvre', false, true];
-        yield 'remaining spelling errors without explanations' => [false, 'L’ecole ouvre.', false, false];
+        yield 'two of three errors corrected' => ["😀 L’école débute.\nLes enfants chante.", [['lexical', 'substitution', 31, 37]]];
+        yield 'new missing word and punctuation' => ["😀 L’école débute.\nLes chantent!", [['lexical', 'omission', 23, 23], ['punctuation', 'substitution', 31, 32]]];
     }
 
     public function testCorrectionEscapingProvenanceAndNewRequiredCourse(): void
@@ -482,12 +410,6 @@ final class DictationControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $this->lessons(true);
         $this->client->request('GET', $url);
-        $this->submitTransition($url, 'reprendre', $this->phaseToken(), 1, null);
-        self::assertResponseIsSuccessful();
-        $this->client->request('GET', $url);
-        $this->submitTransition($url, 'finaliser', $this->phaseToken(), 2, null);
-        self::assertResponseIsSuccessful();
-        $this->client->request('GET', $url);
         self::assertSame($reference, $this->client->getCrawler()->filter('#dictation-corrected-text')->text(null, false));
         self::assertSame($explanation, $this->client->getCrawler()->filter('#dictation-explanations')->text(null, false));
         self::assertSelectorNotExists('#dictation-corrected-text b');
@@ -496,12 +418,11 @@ final class DictationControllerTest extends WebTestCase
         $attempt = $other->getRepository(DictationAttempt::class)->findOneBy(['user' => $this->user->getId()]);
         $workflow = DictationFactory::service($other);
         $completed = $workflow->state($attempt->getUser(), $attempt->getId(), true);
-        self::assertSame('initial_closure', $completed['finalResultSource']);
         $closed = $attempt->getClosedResult();
         unset($closed['issues']);
         self::assertSame($closed, $completed['finalResult']);
         self::assertSame($reference, $completed['canonicalText']);
-        foreach (['initialFeedback', 'initialCopy', 'issues', 'variants', 'completeAudio', 'writingAudio', 'draft'] as $key) {
+        foreach (['initialFeedback', 'initialCopy', 'variants', 'completeAudio', 'writingAudio', 'draft'] as $key) {
             self::assertArrayNotHasKey($key, $completed);
         }
         $course = (new Courses())->setName('Nouveau cours requis')->setSlug('required-'.bin2hex(random_bytes(6)))
@@ -509,14 +430,13 @@ final class DictationControllerTest extends WebTestCase
         $other->persist($course);
         $other->flush();
         $hidden = $workflow->state($attempt->getUser(), $attempt->getId(), true);
-        self::assertFalse($hidden['canConsultCorrection']);
-        self::assertArrayNotHasKey('canonicalText', $hidden);
-        self::assertArrayNotHasKey('correctionContent', $hidden);
+        self::assertTrue($hidden['canConsultCorrection']);
+        self::assertSame($reference, $hidden['canonicalText']);
+        self::assertSame($explanation, $hidden['correctionContent']);
         self::assertSame($completed['finalCopy'], $hidden['finalCopy']);
         self::assertSame($completed['finalResult'], $hidden['finalResult']);
         $this->client->request('GET', $url);
-        self::assertSelectorNotExists('#dictation-corrected-text');
-        self::assertStringNotContainsString('Une explication.', $this->client->getResponse()->getContent());
+        self::assertSelectorTextContains('#dictation-corrected-text', 'L’école ouvre.');
         $other->close();
         $this->lessons(true);
         $this->client->request('GET', $url);
@@ -566,7 +486,7 @@ final class DictationControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $this->submitTransition($url, 'evaluer', $evaluateToken, 1, $copy);
         self::assertResponseIsSuccessful();
-        self::assertJsonStringEqualsJsonString('{"revision":4,"state":"awaiting_courses"}', $this->client->getResponse()->getContent());
+        self::assertJsonStringEqualsJsonString('{"revision":4,"state":"completed"}', $this->client->getResponse()->getContent());
         $this->save($url, $saveToken, 3, 'Autocorrection provisoire');
         self::assertResponseStatusCodeSame(409);
         $this->save($url, $saveToken, 4, 'Même révision mais phase clôturée');
@@ -574,8 +494,8 @@ final class DictationControllerTest extends WebTestCase
         $this->client->request('GET', $url.'/audio/writing');
         self::assertResponseStatusCodeSame(409);
         $this->client->request('GET', $url);
-        self::assertSelectorTextSame('#dictation-closed-copy', $closed);
-        foreach (['initialFeedback', 'issues-value', 'SECRET_CORRECTION_TEST', 'L’école ouvre.'] as $secret) {
+        self::assertSelectorTextSame('#dictation-final-copy', $closed);
+        foreach (['initialFeedback', 'data-dictation-writing-issues-value'] as $secret) {
             self::assertStringNotContainsString($secret, $this->client->getResponse()->getContent());
         }
         self::assertSelectorNotExists('#dictation-copy');
@@ -601,7 +521,7 @@ final class DictationControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('.dictation-summary', number_format($expected['score'], 1, ',', ' ').' %');
         if ($perfect) {
-            self::assertSelectorExists('#dictation-closed-copy');
+            self::assertSelectorExists('#dictation-final-copy');
             self::assertSelectorNotExists('[data-dictation-writing-issues-value]');
             self::assertSelectorTextContains('main', 'Bravo');
         } else {
@@ -626,6 +546,51 @@ final class DictationControllerTest extends WebTestCase
         yield 'linking' => ['Lecole ouvre.', false];
         yield 'separation' => ['L’ école ouvre.', false];
         yield 'unicode and punctuation' => ["😀 L’e\u{0301}cole ouvre!", false];
+    }
+
+    public function testThreeAttemptsAndReplayOfEarlierRetryForm(): void
+    {
+        [$first] = $this->start();
+        $url = $first;
+        for ($number = 1; $number <= 3; ++$number) {
+            $this->submitTransition($url, 'evaluer', $this->transitionToken(), 0, 'L’école ouvre.');
+            self::assertResponseIsSuccessful();
+            $crawler = $this->client->request('GET', $url);
+            self::assertSelectorTextContains('main', 'Bravo');
+            if (3 === $number) {
+                self::assertCount(3, $crawler->filter('main nav a'));
+                break;
+            }
+            $form = $crawler->selectButton('Refaire la dictée')->form();
+            if (1 === $number) {
+                $firstForm = $form;
+                $this->client->request('POST', $first.'/refaire', ['number' => 2, '_token' => 'invalid']);
+                self::assertResponseStatusCodeSame(403);
+            }
+            $this->client->submit($form);
+            self::assertResponseRedirects(null, 303);
+            $url = $this->client->getResponse()->headers->get('Location');
+            if (1 === $number) {
+                $second = $url;
+            }
+            $this->client->submit($form);
+            self::assertResponseRedirects($url, 303);
+            $this->client->request('GET', $first);
+            self::assertSelectorTextSame('a[href="'.$url.'"]', 'Poursuivre ma dictée');
+            $this->client->clickLink('Retour au sommaire');
+            $entry = $this->client->getCrawler()->filter('#customer-sidebar .dictation-journey-entry');
+            self::assertCount(1, $entry);
+            self::assertCount(1, $entry->filter('.completed'));
+            self::assertSame($url, $entry->selectLink('Poursuivre l’écriture')->attr('href'));
+            self::assertSame(1 === $number ? $first : $second, $entry->selectLink('Consulter les résultats définitifs')->attr('href'));
+            $this->client->request('GET', $url);
+            self::assertSelectorTextSame('#dictation-copy', '');
+            self::assertStringNotContainsString('SECRET_CORRECTION_TEST', $this->client->getResponse()->getContent());
+        }
+        $this->client->submit($firstForm);
+        self::assertResponseRedirects($second, 303);
+        $this->client->request('GET', $this->entry());
+        self::assertResponseRedirects($url);
     }
 
     public function testTransitionValidationCsrfOwnershipAndWrongPhase(): void

@@ -3,10 +3,8 @@
 declare(strict_types=1);
 
 use App\Entity\DictationAttempt;
-use App\Entity\Lesson;
 use App\Entity\User;
 use App\Enum\DictationAction;
-use App\Enum\LessonStatus;
 use App\Tests\Support\DictationFactory;
 use App\Tests\Support\DictationTestDatabase;
 use Symfony\Component\Dotenv\Dotenv;
@@ -102,27 +100,16 @@ try {
         $check([200, 409] === $statuses, 'Une seule sauvegarde concurrente doit gagner.');
         $results = $race('close', ['attemptId' => $id, 'revision' => 2, 'copy' => 'L’ecole ouvre.']);
         $check(200 === $results[0]['status'] && $results[0] === $results[1], 'Double clôture non idempotente.');
-        $lesson = (new Lesson())->setUser($user)->setCourse($course)->setName('Terminé')->setStatus(LessonStatus::DONE);
-        $em->persist($lesson);
-        $em->flush();
+        $check('completed' === $results[0]['state']['state'], 'Clôture immédiate attendue.');
         $results = $race('resume', ['attemptId' => $id, 'revision' => 3]);
-        $check(200 === $results[0]['status'] && $results[0] === $results[1], 'Double reprise non idempotente.');
-        $results = $race('finalize', ['attemptId' => $id, 'revision' => 4, 'copy' => 'L’école ouvre.'], 'save', ['attemptId' => $id, 'revision' => 4, 'copy' => 'sauvegarde concurrente']);
-        $statuses = array_column($results, 'status');
-        sort($statuses);
-        $check([200, 409] === $statuses, 'La sauvegarde et la finalisation ne doivent pas être acceptées à la même révision.');
-        $revision = (int) $connection->fetchOne('SELECT revision FROM dictation_attempt WHERE id = ?', [$id]);
-        $state = $connection->fetchOne('SELECT state FROM dictation_attempt WHERE id = ?', [$id]);
-        $finalRevision = 'completed' === $state ? 4 : $revision;
-        $results = $race('finalize', ['attemptId' => $id, 'revision' => $finalRevision, 'copy' => 'L’école ouvre.']);
-        $check(200 === $results[0]['status'] && $results[0] === $results[1], 'Double finalisation non idempotente.');
-        $results = $race('save', ['attemptId' => $id, 'revision' => 4, 'copy' => 'sauvegarde concurrente']);
+        $check([409, 409] === array_column($results, 'status'), 'Une ancienne reprise a été acceptée.');
+        $results = $race('save', ['attemptId' => $id, 'revision' => 3, 'copy' => 'sauvegarde concurrente']);
         $check([409, 409] === array_column($results, 'status'), 'Sauvegarde tardive acceptée.');
-        $check('L’école ouvre.' === $connection->fetchOne('SELECT final_copy FROM dictation_attempt WHERE id = ?', [$id]), 'Copie finalisée écrasée.');
+        $check('L’ecole ouvre.' === $connection->fetchOne('SELECT corrected_copy FROM dictation_attempt WHERE id = ?', [$id]), 'Copie clôturée écrasée.');
         $em->clear();
         $attempt = $em->find(DictationAttempt::class, $id);
         $check($firstFeedback == $attempt->getInitialResult(), 'Premier signalement altéré.');
-        echo "OK unicité, première évaluation, révisions, clôture, reprise, finalisation et sauvegardes tardives.\n";
+        echo "OK unicité, première évaluation, révisions, clôture immédiate, anciens onglets et sauvegardes tardives.\n";
     }
 } finally {
     if (isset($connection) && $connection->isTransactionActive()) {

@@ -84,7 +84,7 @@ if ($path === $panel) {
     $escape = static fn ($text) => htmlspecialchars((string) $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $courseCount = (int) $em->getConnection()->fetchOne('SELECT COUNT(*) FROM courses WHERE section_id = ?', [$manifest['emptySection']]);
     echo '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Harnais isolé — lot 6</title><style>body{font:18px system-ui;max-width:850px;margin:2rem auto;padding:1rem;line-height:1.6}button,a{padding:.5rem}form{display:inline-block;margin:.5rem}code{white-space:pre-wrap}a:focus-visible,button:focus-visible{outline:3px solid #d66b00}table{border-collapse:collapse}td,th{padding:.5rem;border:1px solid #aaa}</style><h1>Recette manuelle isolée — lot 6</h1>';
-    echo '<p>Ces commandes appartiennent exclusivement au harnais jetable, pas à l’application.</p><p><strong>Compte sélectionné : '.('new' === $account ? 'Nouveau — prérequis obligatoires' : 'Ancien — exempté').'</strong></p>';
+    echo '<p>Ces commandes appartiennent exclusivement au harnais jetable, pas à l’application.</p><p><strong>Compte sélectionné : '.('new' === $account ? 'Nouveau compte abonné' : 'Ancien compte abonné').'</strong></p>';
     foreach (['new' => 'Passer au nouveau compte', 'legacy' => 'Passer à l’ancien compte'] as $key => $label) {
         echo '<form method="post"><input type="hidden" name="token" value="'.$escape($token).'"><input type="hidden" name="action" value="switch"><input type="hidden" name="account" value="'.$key.'"><button>'.$label.'</button></form>';
     }
@@ -97,7 +97,7 @@ if ($path === $panel) {
         $disabled = ('add-first' === $action && $courseCount > 0) || ('add-second' === $action && 1 !== $courseCount);
         echo '<form method="post"><input type="hidden" name="token" value="'.$escape($token).'"><input type="hidden" name="action" value="'.$action.'"><button '.($disabled ? 'disabled' : '').'>'.$label.'</button></form>';
     }
-    echo '<p>Observer la section vide, puis ajouter les cours un par un. Recharger la section après chaque ajout. La reprise doit rester après le dernier cours et attendre la clôture initiale et toutes les validations.</p><h2>Comptages en lecture seule</h2><table><tr><th>Compte</th><th>Tentatives</th><th>Lesson</th></tr>';
+    echo '<p>Observer la section vide, puis ajouter les cours un par un. Recharger la section après chaque ajout. La dictée reste en tête du module. Le corrigé reste disponible après clôture, quel que soit le nombre de cours validés.</p><h2>Comptages en lecture seule</h2><table><tr><th>Compte</th><th>Tentatives</th><th>Lesson</th></tr>';
     foreach ($manifest['users'] as $key => $userId) {
         $attempts = $em->getConnection()->fetchOne('SELECT COUNT(*) FROM dictation_attempt WHERE user_id = ?', [$userId]);
         $lessons = $em->getConnection()->fetchOne('SELECT COUNT(*) FROM lesson WHERE user_id = ?', [$userId]);

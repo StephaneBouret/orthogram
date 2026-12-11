@@ -59,3 +59,118 @@
 .dictation-punctuation.dictation-omission { min-width: 1.5em; border-bottom: 3px dotted currentColor; }
 .dictation-issue:focus-visible, .dictation-initial summary:focus-visible { outline: 3px solid var(--bs-emphasis-color); outline-offset: 3px; }
 [data-bs-theme="dark"] .dictation-issue { color: #ffcf99; background: #512b08; }
+
+#dictation-final-copy .dictation-issue { cursor: text; text-decoration-color: var(--dictation-orange); }
+
+[data-bs-theme="dark"] .dictation-page .btn-outline-secondary {
+    --bs-btn-color: #f1f3f5;
+    --bs-btn-border-color: #adb5bd;
+    --bs-btn-hover-color: #212529;
+    --bs-btn-hover-bg: #f1f3f5;
+}
+/* Dictation navigation uses the same theme colours as the training links. */
+.dictation-page {
+    --dictation-soft: color-mix(in srgb, var(--orthogram-brand) 12%, var(--orthogram-bg));
+    --dictation-soft-hover: color-mix(in srgb, var(--orthogram-brand) 22%, var(--orthogram-bg));
+    --dictation-edge: var(--orthogram-nav-link);
+}
+.dictation-result-actions,
+.dictation-history ul {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem .75rem;
+}
+.dictation-result-actions form {
+    display: flex;
+    margin: 0;
+    max-inline-size: 100%;
+}
+.dictation-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    box-sizing: border-box;
+    min-height: 44px;
+    max-inline-size: 100%;
+    padding: .5rem .875rem;
+    border: 1px solid var(--action-border, transparent);
+    border-radius: .5rem;
+    background: var(--action-bg, transparent);
+    color: var(--action-text, var(--orthogram-text));
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.375;
+    text-align: center;
+    text-decoration: none;
+}
+.dictation-action .bi {
+    display: inline-flex;
+    flex: none;
+    line-height: 1;
+}
+.dictation-action .dictation-external-icon {
+    font-size: .75em;
+}
+.dictation-action-primary {
+    --action-text: var(--dictation-ink);
+    --action-bg: var(--dictation-orange);
+    --action-hover: color-mix(in srgb, var(--dictation-orange) 90%, black);
+    --action-active: color-mix(in srgb, var(--dictation-orange) 83%, black);
+}
+.dictation-action-secondary,
+.dictation-action-soft,
+.dictation-attempt {
+    --action-border: var(--dictation-edge);
+}
+.dictation-action-soft,
+.dictation-attempt[aria-current="page"] {
+    --action-bg: var(--dictation-soft);
+}
+.dictation-action.orthogram-nav-link,
+.dictation-attempt {
+    --action-text: var(--orthogram-nav-link);
+}
+.dictation-action.orthogram-nav-link:any-link {
+    text-decoration: none;
+}
+.dictation-action.orthogram-nav-link span {
+    text-decoration: underline;
+    text-underline-offset: .15em;
+}
+.dictation-action.orthogram-nav-link:hover span {
+    text-decoration-thickness: .15em;
+}
+.dictation-action:hover {
+    background: var(--action-hover, var(--dictation-soft-hover));
+}
+.dictation-action:active {
+    background: var(--action-active, color-mix(in srgb, var(--orthogram-brand) 32%, var(--orthogram-bg)));
+}
+.dictation-action.orthogram-nav-link:is(:hover, :active),
+.dictation-attempt:is(:hover, :active) {
+    color: var(--orthogram-text);
+}
+.dictation-action:focus-visible {
+    outline: 3px solid var(--orthogram-text);
+    outline-offset: 3px;
+}
+.dictation-history {
+    padding-block-start: 1rem;
+    border-block-start: 1px solid var(--orthogram-border);
+}
+.dictation-history ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.dictation-attempt {
+    font-size: .9375rem;
+    border-radius: 2rem;
+}
+.dictation-attempt[aria-current="page"] {
+    --action-text: var(--orthogram-text);
+    box-shadow: inset 0 0 0 1px var(--action-border);
+}

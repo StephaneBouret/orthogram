@@ -28,7 +28,7 @@
                         </ol>
                     </nav>
 
-                    <div class="course-mobile-menu d-md-none" data-controller="course-menu">
+                    <div class="course-mobile-menu d-md-none" data-controller="course-menu" data-course-menu-targeted-value="{{ currentSection|default(null) ? 'true' : 'false' }}">
                         <button type="button" class="course-mobile-menu-toggle" aria-expanded="false" data-action="course-menu#toggle" data-course-menu-target="button">
                             <span>{{ program.name }}</span>
                             {% include 'course/program_summary/icons/_opened.html.twig' %}

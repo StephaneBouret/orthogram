@@ -96,13 +96,13 @@ const observeRaces = process.argv.includes('--observe-races-before');
         if(observeRaces) console.log('AVANT doublon '+JSON.stringify({calls:duplicate,persisted:duplicatePersisted}));
         else {
             if(JSON.stringify(duplicate)!==JSON.stringify([{revision:initialRevision,copy:'A'},{revision:initialRevision+1,copy:'B'}]))throw Error('Duplicate save: '+JSON.stringify(duplicate));
-            if(duplicatePersisted.copy!=='B'||duplicatePersisted.revision!==initialRevision+2||!duplicatePersisted.count.includes('1 / 3'))throw Error('Duplicate persisted state');
-            await check(`document.querySelector('#dictation-save').textContent==='Enregistré'&&document.querySelector('#dictation-count').textContent.includes('1 / 3')`, 'A puis B avant la fin du debounce : deux requêtes, deux révisions, B persistée, compteur et statut confirmés');
+            if(duplicatePersisted.copy!=='B'||duplicatePersisted.revision!==initialRevision+2||!duplicatePersisted.count.includes('Votre copie : 1 mot · Texte dicté : 3 mots'))throw Error('Duplicate persisted state');
+            await check(`document.querySelector('#dictation-save').textContent==='Enregistré'&&document.querySelector('#dictation-count').textContent.includes('Votre copie : 1 mot · Texte dicté : 3 mots')`, 'A puis B avant la fin du debounce : deux requêtes, deux révisions, B persistée, compteur et statut confirmés');
             // Undo a local edit before debounce: no request, restore the cached server count.
             await evaluate('window.calls=[]');await field('Autre saisie provisoire');await field('B');
-            await check(`document.querySelector('#dictation-save').textContent==='Enregistré'&&document.querySelector('#dictation-count').textContent.includes('1 / 3')`, 'retour au texte confirmé : affichage rétabli avant la temporisation');
+            await check(`document.querySelector('#dictation-save').textContent==='Enregistré'&&document.querySelector('#dictation-count').textContent.includes('Votre copie : 1 mot · Texte dicté : 3 mots')`, 'retour au texte confirmé : affichage rétabli avant la temporisation');
             await delay(850);
-            await check(`window.calls.length===0&&document.querySelector('#dictation-save').textContent==='Enregistré'&&document.querySelector('#dictation-count').textContent.includes('1 / 3')`, 'retour au texte confirmé : aucune requête, compteur et statut immédiatement cohérents');
+            await check(`window.calls.length===0&&document.querySelector('#dictation-save').textContent==='Enregistré'&&document.querySelector('#dictation-count').textContent.includes('Votre copie : 1 mot · Texte dicté : 3 mots')`, 'retour au texte confirmé : aucune requête, compteur et statut immédiatement cohérents');
         }
         await evaluate('window.fetch=window.realFetch');
         // Test both a still-pending debounce and one already elapsed during the request.
@@ -116,7 +116,7 @@ const observeRaces = process.argv.includes('--observe-races-before');
             if(observeRaces) console.log('AVANT refus '+JSON.stringify({result,persisted:stored}));
             else {
                 if(result.calls.length!==2||result.calls[0].revision!==beforeRejection||result.calls[1].revision!==beforeRejection||result.responses[0].status!==422||result.responses[1].status!==200)throw Error('Validation sequence: '+JSON.stringify(result));
-                if(stored.copy!=='Copie corrigée'||stored.revision!==beforeRejection+1||!stored.count.includes('2 / 3')||result.visible!==stored.copy||result.status!=='Enregistré'||!result.count.includes('2 / 3'))throw Error('Validation persisted/display state: '+JSON.stringify({result,stored}));
+                if(stored.copy!=='Copie corrigée'||stored.revision!==beforeRejection+1||!stored.count.includes('Votre copie : 2 mots · Texte dicté : 3 mots')||result.visible!==stored.copy||result.status!=='Enregistré'||!result.count.includes('Votre copie : 2 mots · Texte dicté : 3 mots'))throw Error('Validation persisted/display state: '+JSON.stringify({result,stored}));
                 console.log(`OK correction avant 422, temporisation ${elapsed?'expirée':'en attente'} : deux requêtes, révision inchangée pour la reprise, copie/compteur/statut confirmés`);
             }
             await evaluate('window.fetch=window.realFetch');
@@ -129,11 +129,11 @@ const observeRaces = process.argv.includes('--observe-races-before');
         await check(`window.calls.length===1&&document.querySelector('#dictation-save').textContent.includes('Limite de mots')&&document.querySelector('#dictation-count').textContent.includes('attente')`, '422 sur la copie encore visible : erreur conservée, aucun nouvel envoi');
         await check(`!document.querySelector('[data-dictation-writing-target="recovery"]').hidden`, 'récupération disponible après échec de validation non résolu');
         await field(confirmedBeforeRefusal);await delay(850);
-        await check(`window.calls.length===1&&document.querySelector('#dictation-save').textContent==='Enregistré'&&document.querySelector('#dictation-count').textContent.includes('2 / 3')`, 'après 422, retour à la copie confirmée sans écriture supplémentaire');
+        await check(`window.calls.length===1&&document.querySelector('#dictation-save').textContent==='Enregistré'&&document.querySelector('#dictation-count').textContent.includes('Votre copie : 2 mots · Texte dicté : 3 mots')`, 'après 422, retour à la copie confirmée sans écriture supplémentaire');
         await check(`document.querySelector('[data-dictation-writing-target="recovery"]').hidden`, 'récupération masquée quand la copie redevient confirmée');
         await wrapSave();await field('a '.repeat(751));await wait('window.release');await field(confirmedBeforeRefusal);await evaluate('window.release()');await delay(850);
         const returnedStored = await persisted();
-        await check(`window.calls.length===1&&document.querySelector('#dictation-save').textContent==='Enregistré'&&document.querySelector('#dictation-count').textContent.includes('2 / 3')`, 'retour au texte confirmé avant 422 : état propre, pas de sauvegarde inutile');
+        await check(`window.calls.length===1&&document.querySelector('#dictation-save').textContent==='Enregistré'&&document.querySelector('#dictation-count').textContent.includes('Votre copie : 2 mots · Texte dicté : 3 mots')`, 'retour au texte confirmé avant 422 : état propre, pas de sauvegarde inutile');
         if(returnedStored.revision!==revisionBeforeRefusal||returnedStored.copy!==confirmedBeforeRefusal)throw Error('Rejected request changed persisted copy');
         // Even equality with the last confirmed text cannot skip a lost operation's exact replay.
         await evaluate(`window.calls=[];window.lose=true;window.fetch=async(...args)=>{window.calls.push(JSON.parse(args[1].body));const response=await window.realFetch(...args);if(window.lose){window.lose=false;throw new TypeError('Lost response');}return response;}`);
@@ -143,7 +143,7 @@ const observeRaces = process.argv.includes('--observe-races-before');
         await check(`!document.querySelector('[data-dictation-writing-target="recovery"]').hidden`, 'récupération disponible tant que la réponse reste incertaine');
         await click(button('retry'));await saved();await delay(850);
         const recoveredStored = await persisted();
-        await check(`window.calls.length===3&&JSON.stringify(window.calls[0])===JSON.stringify(window.calls[1])&&window.calls[2].revision===window.calls[0].revision+1&&window.calls[2].copy===${JSON.stringify(confirmedBeforeRefusal)}&&document.querySelector('#dictation-count').textContent.includes('2 / 3')`, 'opération incertaine rejouée exactement avant de réenregistrer le texte revenu à la valeur confirmée');
+        await check(`window.calls.length===3&&JSON.stringify(window.calls[0])===JSON.stringify(window.calls[1])&&window.calls[2].revision===window.calls[0].revision+1&&window.calls[2].copy===${JSON.stringify(confirmedBeforeRefusal)}&&document.querySelector('#dictation-count').textContent.includes('Votre copie : 2 mots · Texte dicté : 3 mots')`, 'opération incertaine rejouée exactement avant de réenregistrer le texte revenu à la valeur confirmée');
         if(recoveredStored.revision!==revisionBeforeRefusal+2||recoveredStored.copy!==confirmedBeforeRefusal)throw Error('Lost response recovery state');
         await evaluate('window.fetch=window.realFetch');
         // A real access refusal, delayed while the user edits, must not release a new SAVE.
@@ -160,7 +160,7 @@ const observeRaces = process.argv.includes('--observe-races-before');
         const unicode='\n😀 L’e\u0301cole ouvre.\nœ porte-monnaie\u00a0…';
         await field(unicode);await saved();await reload();
         await check(`document.querySelector('#dictation-copy').value===${JSON.stringify(unicode)}`, 'reprise exacte Unicode, accent décomposé, espace insécable et saut de ligne initial');
-        await check(`document.querySelector('#dictation-count').textContent.includes('5 / 3')`, 'décompte serveur partagé, supérieur au nombre de référence');
+        await check(`document.querySelector('#dictation-count').textContent.includes('Votre copie : 5 mots · Texte dicté : 3 mots')`, 'décompte serveur partagé, supérieur au nombre de référence');
         await field('abc');await saved();
         await evaluate(`document.querySelector('#dictation-copy').setSelectionRange(1,2)`);
         await click('[data-character="œ"]');

@@ -70,124 +70,55 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
                 if(${lose})throw Error('Response lost after real commit');
             }return response;
         };`);
-    const phaseButton = '[data-dictation-phase-target="button"]';
-    const closed = async id => {
-        await send('Page.navigate', {url:origin+'/dictees/'+id});
-        await wait(`document.querySelector('#dictation-closed-copy') && !document.querySelector('${phaseButton}').disabled`);
-    };
-    const resume = async id => { await closed(id);await click(phaseButton);await phase('resuming'); };
-    const completed = () => wait(`document.querySelector('#dictation-final-copy')`);
+    const completed = () => wait("document.querySelector('#dictation-final-copy') && document.querySelector('#dictation-corrected-text')");
+    const reference = process.argv[3] ? JSON.parse(fs.readFileSync(process.argv[3], 'utf8')).reference : fs.readFileSync(require('node:path').join(__dirname, '../Fixtures/Dictation/module-126.txt'), 'utf8').trim();
+    const partial = reference.replace('chaque mot', 'chaques mots');
+    const initial = partial.replace('interrogeant', 'interogeant').replace('peut-être', 'peut être').replace('pollueront', 'polueront');
     try {
-        await send('Page.enable');await send('Runtime.enable');await send('Network.enable');
+        await send('Page.enable'); await send('Runtime.enable');
         await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-        await resume(1);
-        await check(`document.querySelector('#dictation-copy').value===${JSON.stringify('L’ecole ouvre.\nCopie clôturée.')}`, 'Resume repart de la copie clôturée exacte');
-        await check(`!document.querySelector('.dictation-issue, [data-dictation-writing-issues-value], .dictation-initial, #dictation-corrected-text') && !document.body.innerText.includes('Explications synthétiques')`, 'reprise sans premier signalement, résultat ni corrigé');
-        await intercept('/enregistrer');await field('Sauvegarde A');await wait('window.release');
-        await evaluate('window.saveRelease=window.release');
-        await intercept('/finaliser',true);
-        const visible = 'Erreur restante.\n<script>copie définitive</script> 😀';
-        await field(visible);await click(button('submit'));
-        await evaluate(`document.querySelector(${JSON.stringify(button('submit'))}).click()`);
-        await check(`window.calls.length===0&&document.querySelector('#dictation-copy').readOnly`, 'Terminer attend SAVE en vol, capture B et bloque le double clic');
-        await evaluate('window.saveRelease()');await wait('window.release');
-        await check(`window.calls.length===1&&window.held.body.copy===${JSON.stringify(visible)}&&window.held.body.revision===4&&window.held.data.state==='completed'`, 'Finalize évalue le texte visible B à la révision confirmée, sans SAVE supplémentaire');
-        const finalizeBody = await evaluate('window.held.body');
-        await evaluate('window.release()');await wait(`document.querySelector('#dictation-save').textContent.includes('Confirmation non reçue')`);
-        await check(`document.querySelector('#dictation-copy').readOnly&&!document.querySelector('[data-dictation-writing-target="recovery"]').hidden`, 'réponse perdue après commit : copie protégée et téléchargeable');
-        await evaluate(`window.fetch=async(...args)=>{if(JSON.stringify(JSON.parse(args[1].body))!==${JSON.stringify(JSON.stringify(finalizeBody))})throw Error('Replay changed');return window.realFetch(...args)}`);
-        await click(button('retry'));await completed();
-        await check(`document.querySelector('#dictation-final-copy').textContent===${JSON.stringify(visible)}&&!document.querySelector('#dictation-final-copy script')&&document.querySelector('#dictation-corrected-text').textContent==='L’école ouvre.'`, 'rejeu exact : copie définitive avec erreurs et HTML échappé, corrigé distinct');
-        await check(`document.querySelector('#dictation-explanations').textContent===${JSON.stringify('Explications synthétiques.\n<b>Texte inerte</b>')}&&!document.querySelector('#dictation-explanations b')`, 'explications : sauts de ligne et échappement HTML préservés');
-        const finalSummary = await evaluate(`document.querySelector('.dictation-summary').textContent`);
-        await send('Page.reload');await completed();
-        await check(`document.querySelector('.dictation-summary').textContent===${JSON.stringify(finalSummary)}&&!document.querySelector('textarea')`, 'rechargement : résultat définitif identique et aucune édition');
-
-        await resume(2);
-        for (const width of [1440,390]) for (const theme of ['light','dark']) {
-            await send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width===390});
-            await evaluate(`document.documentElement.dataset.bsTheme=${JSON.stringify(theme)}`);
-            await check(`document.documentElement.scrollWidth<=innerWidth&&document.querySelector('label[for="dictation-copy"]').textContent==='Votre dictée après les cours'`, `reprise ${width}px ${theme} sans débordement`);
-            await evaluate(`document.querySelector('#dictation-copy').focus()`);
-            await keypress('Tab','Tab',0,9);await keypress('Enter','Enter',0,13);await saved();
-            await check(`document.querySelector('#dictation-copy').value.includes('À')&&document.activeElement.id==='dictation-copy'`, 'caractère spécial activé au clavier, focus rendu à la copie');
-            await keypress('F8','F8',0,119);await delay(150);
-            await icons('F8 et état accessible des lecteurs');
-            await wait(`document.querySelector('[data-dictation-writing-target="writing"]').paused`);
-            await check(`Math.abs(document.querySelector('[data-dictation-writing-target="writing"]').currentTime-0.6)<0.08`, 'lecture audio réelle arrêtée à la borne de 600 ms');
-            await click(button('full'));await delay(120);
-            await check(`document.querySelector('[data-dictation-writing-target="writing"]').paused`, 'exclusivité des pistes');
-            await click(button('full'));
-            const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
-            fs.writeFileSync(`var/dictation-lot5-resuming-${width}-${theme}.png`,Buffer.from(shot.data,'base64'));
+        await begin(1);
+        await field(initial); await saved(); await click(button('submit')); await phase('self_correction');
+        await check("document.querySelector('.dictation-summary').textContent.includes('96,0 %')", '5 erreurs sur 126 mots');
+        await click('.dictation-issue');
+        await check("document.activeElement.id === 'dictation-copy'", 'sélection au clavier dans la copie');
+        await keypress('F8','F8',0,119);
+        await click(button('next')); await icons('lecteur et segment suivant');
+        await intercept('/enregistrer', true); await field(partial); await wait('window.release');
+        const link = await evaluate("Array.from(document.querySelectorAll('a[target=_blank]')).find(a => a.offsetWidth && a.rel === 'noopener').href");
+        await check("document.querySelector('#dictation-save').textContent !== 'Enregistré'", 'confirmation serveur en attente');
+        await click('a[target=_blank]:not(.d-lg-none)');
+        await wait("document.querySelector('#dictation-copy').value === "+JSON.stringify(partial));
+        const tabs = await fetch(cdp+'/json/list').then(r=>r.json());
+        if (!tabs.some(t=>t.url===link)) throw Error('Module ciblé absent du nouvel onglet');
+        await evaluate('window.release()');
+        await wait("!document.querySelector('[data-dictation-writing-target=retry]').hidden");
+        await click(button('retry')); await saved(); await reload();
+        await check("document.querySelector('#dictation-copy').value === "+JSON.stringify(partial), 'copie conservée après échec puis confirmation');
+        await click(button('submit')); await completed();
+        await wait("document.querySelectorAll('#dictation-final-copy span.dictation-issue').length === 2");
+        await check("document.querySelector('.dictation-summary').textContent.includes('98,4 %') && Array.from(document.querySelectorAll('#dictation-final-copy .dictation-issue'), n=>n.textContent).join(' ') === 'chaques mots' && !document.querySelector('#dictation-final-copy button')", 'bilan définitif et repères en lecture seule');
+        await check("document.querySelector('#dictation-corrected-text').textContent === "+JSON.stringify(reference), 'texte corrigé intégral');
+        await send('Page.reload'); await completed();
+        const out = process.argv[2];
+        if (out && out !== '-') {
+            fs.mkdirSync(out,{recursive:true});
+            for (const [device,width,height] of [['bureau',1440,1080],['mobile',390,844]]) {
+                await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:device==='mobile'});
+                for (const theme of ['light','dark']) {
+                    await evaluate("document.documentElement.setAttribute('data-bs-theme',"+JSON.stringify(theme)+")");
+                    await delay(200);
+                    const layout = await send('Page.getLayoutMetrics');
+                    const shot = await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width,height:layout.cssContentSize.height,scale:1}});
+                    fs.writeFileSync(require('node:path').join(out,device+'-'+theme+'.png'),Buffer.from(shot.data,'base64'));
+                }
+            }
         }
-        await field('😀 Après les cours.\nœ À');await saved();await reload();
-        await check(`document.querySelector('#dictation-copy').value===${JSON.stringify('😀 Après les cours.\nœ À')}`, 'autosauvegarde et rechargement Unicode de la reprise');
-        await click(button('submit'));await completed();
-        for (const width of [1440,390]) for (const theme of ['light','dark']) {
-            await send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width===390});
-            await evaluate(`document.documentElement.dataset.bsTheme=${JSON.stringify(theme)}`);
-            await check(`document.documentElement.scrollWidth<=innerWidth&&!!document.querySelector('#dictation-corrected-text')`, `bilan ${width}px ${theme} sans débordement`);
-            const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});
-            fs.writeFileSync(`var/dictation-lot5-completed-${width}-${theme}.png`,Buffer.from(shot.data,'base64'));
-        }
-
-        await resume(3);
-        const url=await evaluate('location.href');
-        const second=await fetch(`${cdp}/json/new?${encodeURIComponent(url)}`,{method:'PUT'}).then(r=>r.json());
-        const otherWs=new WebSocket(second.webSocketDebuggerUrl);await new Promise(resolve=>otherWs.addEventListener('open',resolve,{once:true}));
-        let otherId=0;const otherPending=new Map();
-        otherWs.addEventListener('message',event=>{const data=JSON.parse(event.data);if(otherPending.has(data.id)){otherPending.get(data.id)(data.result);otherPending.delete(data.id);}});
-        const otherEval=expression=>new Promise(resolve=>{const id=++otherId;otherPending.set(id,resolve);otherWs.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,awaitPromise:true,returnByValue:true}}));});
-        try {
-            let loaded=false;
-            for(let i=0;i<100;i++){const r=await otherEval(`!!document.querySelector('#dictation-copy')&&!document.querySelector('#dictation-copy').disabled`);if(r.result?.value){loaded=true;break;}await delay(100);}
-            if(!loaded)throw Error('Second tab not ready');
-            await field('Copie finale onglet A');await click(button('submit'));await completed();
-            await otherEval(`document.querySelector('#dictation-copy').value='Copie locale B';document.querySelector('[data-dictation-writing-target="submit"]').click()`);
-            let conflict=false;
-            for(let i=0;i<100;i++){const r=await otherEval(`document.querySelector('#dictation-save').textContent.includes('périmée')&&document.querySelector('#dictation-copy').value==='Copie locale B'&&!document.querySelector('[data-dictation-writing-target="recovery"]').hidden`);if(r.result?.value){conflict=true;break;}await delay(100);}
-            if(!conflict)throw Error('FINALIZE tab conflict not shown');
-            console.log('OK deux vrais onglets : Finalize concurrent refusé, copie B récupérable');
-            await otherEval(`window.addEventListener('beforeunload',e=>e.stopImmediatePropagation(),{capture:true});location.reload()`);
-            let restored=false;
-            for(let i=0;i<100;i++){const r=await otherEval(`document.querySelector('#dictation-final-copy')?.textContent==='Copie finale onglet A'`);if(r.result?.value){restored=true;break;}await delay(100);}
-            if(!restored)throw Error('Final copy overwritten');
-            console.log('OK rechargement volontaire du second onglet : copie finale A intacte');
-        } finally {otherWs.close();await fetch(`${cdp}/json/close/${second.id}`);}
-
-        for (const id of [4,5]) {
-            await closed(id);
-            await intercept('/reprendre',true);await click(phaseButton);await wait('window.release');
-            const resumeBody=await evaluate('window.held.body');
-            await evaluate('window.release()');await wait(`document.querySelector('[data-dictation-phase-target="status"]').textContent.includes('Confirmation non reçue')`);
-            await evaluate(`window.fetch=async(...args)=>{if(JSON.stringify(JSON.parse(args[1].body))!==${JSON.stringify(JSON.stringify(resumeBody))})throw Error('Resume replay changed');return window.realFetch(...args)}`);
-            await click(phaseButton);await wait(`document.querySelector('[data-dictation-phase-action-value="finalize"]')&&!document.querySelector('${phaseButton}').disabled`);
-            await check(`!document.querySelector('textarea, #dictation-corrected-text')&&document.querySelector('#dictation-closed-copy').textContent==='L’école ouvre.'`, `sans erreur ${id}: Resume rejoué, reviewing en lecture seule`);
-            await intercept('/finaliser',true);await click(phaseButton);await wait('window.release');
-            const body=await evaluate('window.held.body');
-            await check(`window.held.body.copy===null`, 'finalisation sans nouvelle copie');
-            await evaluate('window.release()');await wait(`document.querySelector('[data-dictation-phase-target="status"]').textContent.includes('Confirmation non reçue')`);
-            await evaluate(`window.fetch=async(...args)=>{if(JSON.stringify(JSON.parse(args[1].body))!==${JSON.stringify(JSON.stringify(body))})throw Error('Review replay changed');return window.realFetch(...args)}`);
-            await click(phaseButton);await completed();
-            await check(`!!document.querySelector('#dictation-corrected-text')&&!!document.querySelector('#dictation-explanations')===${id===4}`, `corrigé disponible ${id===4?'avec':'sans'} explications`);
-        }
-        await closed(6);
-        await check(`document.querySelector('.dictation-summary').textContent.includes('100,0')&&document.querySelector('.dictation-summary').textContent.includes('1 zone')`, 'score lexical 100 % avec erreur de ponctuation');
-        await click(phaseButton);await phase('resuming');
-        await check(`document.querySelector('#dictation-copy').value==='L’école ouvre'`, 'noErrors=false impose la reprise modifiable malgré 100 %');
-        await click(button('submit'));await completed();
-
-        await resume(7);await intercept('/enregistrer',true);await field('SAVE incertain');await wait('window.release');
-        await field('Copie visible finale');await click(button('submit'));await evaluate('window.release()');
-        await wait(`document.querySelector('#dictation-save').textContent.includes('Confirmation non reçue')`);
-        await check(`window.calls.length===1&&document.querySelector('#dictation-copy').readOnly`, 'SAVE incertain : Finalize attend le reçu');
-        await evaluate(`window.fetch=async(...args)=>{window.calls.push({url:args[0],body:JSON.parse(args[1].body)});const response=await window.realFetch(...args);if(String(args[0]).endsWith('/finaliser'))await new Promise(resolve=>window.releaseFinal=resolve);return response}`);
-        await click(button('retry'));await wait('window.releaseFinal');
-        await check(`window.calls.length===3&&JSON.stringify(window.calls[0].body)===JSON.stringify(window.calls[1].body)&&window.calls[2].body.copy==='Copie visible finale'&&window.calls[2].body.revision===4`, 'rejeu SAVE exact puis Finalize unique avec le texte visible');
-        await evaluate('window.releaseFinal()');await completed();
-        if(errors.length)throw Error(errors.join('\n'));
-        console.log('OK lot 5 : reprise, finalisation, corrigé, concurrence, clavier et audio');
+        await click('form[action$="/refaire"] button'); await ready();
+        await check("document.querySelector('#dictation-copy').value === '' && !document.querySelector('#dictation-corrected-text')", 'nouvel essai vide');
+        await field(reference); await saved(); await click(button('submit')); await completed();
+        await check("document.querySelector('main').textContent.includes('Bravo, votre dictée est sans faute !') && document.querySelectorAll('nav[aria-labelledby=\"dictation-history-title\"] a').length === 2", 'corrigé immédiat et historique');
+        if(errors.length) throw Error(errors.join('\n'));
     } finally {
         allowLeave=true;await send('Page.close').catch(()=>{});ws.close();
         for(const item of pending.values())clearTimeout(item.timer);

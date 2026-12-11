@@ -10,7 +10,7 @@ Base contrôlée le 16 novembre 2026 : checkout `preprod` propre avant intervent
 - Le parcours utilise `Sections.getPublishedCourses()` pour les listes, sidebars et durées. Les requêtes de compteurs, navigation, recherche et validations comptabilisées filtrent aussi la publication. Les collections Doctrine restent complètes : aucun filtre global, aucune association supprimée, aucune modification des requêtes de réordonnancement.
 - Les validations et tentatives restent en base. Une republication réintègre les validations acquises ; un cours jamais validé reste à terminer. Le numérateur et le dénominateur de progression suivent le même périmètre.
 - Les accès directs, médias GET/HEAD/Range, confirmations, commentaires, signets et quiz passent par le contrôle d'accès serveur. Un apprenant connecté reçoit un refus 403 ; les redirections d'authentification existantes restent applicables aux visiteurs sans session.
-- Un exercice lié uniquement à des cours indisponibles est inaccessible, même sans `courseId`. Un exercice partagé est accessible via un cours publié réellement autorisé, y compris ses prérequis de dictée. Une soumission sans contexte ne valide aucun cours ; un contexte dépublié est refusé avant toute tentative ou validation. Un exercice sans aucun cours associé conserve son accès autonome selon les droits existants.
+- Un exercice lié uniquement à des cours indisponibles est inaccessible, même sans `courseId`. Un exercice partagé est accessible via un cours publié réellement autorisé. Une soumission sans contexte ne valide aucun cours ; un contexte dépublié est refusé avant toute tentative ou validation. Un exercice sans aucun cours associé conserve son accès autonome selon les droits existants.
 - La reprise conserve son signet historique. S'il est indisponible, elle propose le premier cours publié accessible dans l'ordre du même programme. Si aucun n'est accessible, les liens existants conduisent au sommaire. La simple consultation du repli ne remplace pas le signet ; la visite effective d'un cours utilise le mécanisme habituel de mémorisation.
 - Les résultats personnels de quiz restent consultables sous forme de scores historiques. Les liens de lecture/reprise et les corrections protégées suivent le voter : ils ne rouvrent pas un cours dépublié.
 
@@ -18,7 +18,7 @@ Base contrôlée le 16 novembre 2026 : checkout `preprod` propre avant intervent
 
 Une section sans cours publié reste visible avec son état vide, compte zéro cours et zéro minute, et n'est pas considérée comme terminée. Un programme vide ne présente pas de barre de progression ni de lien de reprise vers un cours indisponible.
 
-Cette règle conserve le comportement existant des sections vides : la dictée initiale reste accessible selon ses règles habituelles ; sa reprise et sa finalisation après les cours attendent au moins un cours publié et la validation de tous les cours publiés. Dépublier le dernier cours ne clôture donc pas artificiellement cette étape. Dans une section non vide, les exercices dépubliés ne bloquent plus la complétion. Les validations et signets de cours dépubliés ne comptent pas non plus comme un démarrage des cours dans `DictationCourseProgress`. Les tentatives et prérequis de dictée existants ne sont pas supprimés.
+La dictée reste facultative dans une section vide. Le corrigé reste disponible dès la clôture. Le lien vers les cours du module apparaît dès que la section contient un cours publié. Les leçons et signets dépubliés sont exclus du calcul du passage tardif.
 
 ## Migration
 
@@ -38,7 +38,7 @@ Fichiers concernés :
 
 - Modèle et administration : `src/Entity/Courses.php`, `src/Entity/Sections.php`, `src/Controller/Admin/CoursesCrudController.php`.
 - Parcours : `src/Repository/CoursesRepository.php`, `src/Repository/LessonRepository.php`, `src/Form/CoursesAutocompleteField.php`, les services `SectionCompletionService`, `SectionDurationService`, `CourseBookmarkService` sous `src/Services/Courses/`.
-- Autorisations et prérequis : `src/Security/Voter/CourseVoter.php`, `src/Services/ExerciceAttemptService.php`, `src/Services/QuizAttemptService.php`, `src/Services/Dictation/DictationCourseProgress.php`, `src/Twig/DictationJourneyExtension.php`.
+- Autorisations et parcours de dictée : `src/Security/Voter/CourseVoter.php`, `src/Services/ExerciceAttemptService.php`, `src/Services/QuizAttemptService.php`, `src/Services/Dictation/DictationCourseProgress.php`, `src/Twig/DictationJourneyExtension.php`.
 - Vues : `templates/course/_dictation_entry.html.twig`, `templates/course/program_summary/_main.html.twig`, `templates/course/program_summary/_sidebar_content.html.twig`, `templates/course/section/_main.html.twig`.
 - Tests : nouveaux `tests/Controller/Course/CoursePublicationTest.php` et `tests/Integration/CoursePublicationMigrationTest.php` ; extensions de `CoursesFreeAccessTest`, `CourseFilesTest`, `ExerciseCompletionTest` et `CourseVoterTest`.
 
@@ -71,7 +71,7 @@ Le test de migration vérifie l'aller-retour du schéma, les valeurs par défaut
 2. Dans une session administrateur distincte, ouvrir le cours dans EasyAdmin, décocher « Publié » et enregistrer. Le cours doit rester visible et modifiable dans la liste d'administration.
 3. Côté apprenant, actualiser sommaire, section, sidebars ordinateur/mobile et recherche. Vérifier l'absence du cours, la navigation qui le saute, les durées et les compteurs recalculés. La progression ne doit pas dépasser 100 %.
 4. Essayer l'ancienne URL, l'URL autonome `/exercise/{id}` et la soumission depuis la page restée ouverte, avec puis sans `courseId`. Attendre des refus et aucune nouvelle tentative/validation. Pour un exercice partagé, seul un autre cours publié accessible permet encore l'accès ; il ne doit jamais valider le cours dépublié.
-5. Vérifier « Reprendre ma formation » : repli accessible, aucune URL de cours dépublié. Vérifier aussi une section dont tous les cours sont dépubliés, puis un programme vide : aucun plantage ni division par zéro. Contrôler le message de dictée après les cours pour la section vide.
+5. Vérifier « Reprendre ma formation » : repli accessible, aucune URL de cours dépublié. Vérifier aussi une section dont tous les cours sont dépubliés, puis un programme vide : aucun plantage ni division par zéro. Contrôler que le résultat de dictée conserve son corrigé et le retour général pour la section vide.
 6. Republier le cours sans changer ses autres champs. Retrouver son contenu, son résultat et sa validation ; le cours jamais validé doit toujours rester à terminer. Si aucun nouveau cours n'a été visité, le signet historique redevient la cible de reprise.
 
 L'allègement visuel du sommaire et des pages de section reste hors de ce lot.

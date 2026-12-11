@@ -41,6 +41,7 @@ final class DictationAttemptService
             }
             $attempt = $this->em->createQueryBuilder()->select('a')->from(DictationAttempt::class, 'a')
                 ->where('a.user = :user AND a.dictation = :dictation')->setParameter('user', $actor)->setParameter('dictation', $dictation)
+                ->orderBy('a.number', 'DESC')->setMaxResults(1)
                 ->getQuery()->setLockMode(LockMode::PESSIMISTIC_WRITE)->setHint(Query::HINT_REFRESH, true)->getOneOrNullResult();
             $progress = $this->progress->read($actor, $dictation->getSection());
             if (null === $attempt) {
@@ -53,13 +54,51 @@ final class DictationAttemptService
                 }
                 $attempt = new DictationAttempt($actor, $version, $progress['started']);
                 if ($learnerView) {
-                    $this->learnerProjection($attempt, $progress['complete']);
+                    $this->learnerProjection($attempt);
                 }
                 $this->em->persist($attempt);
                 $this->em->flush();
             }
 
-            return $learnerView ? $this->learnerProjection($attempt, $progress['complete']) : $this->present($attempt, $progress['complete']);
+            return $learnerView ? $this->learnerProjection($attempt) : $this->present($attempt, $progress['complete']);
+        });
+    }
+
+    public function retry(User $actor, int $sourceId, int $number, DictationAudioStorage $storage): int
+    {
+        return $this->em->wrapInTransaction(function () use ($actor, $sourceId, $number, $storage): int {
+            $this->lockActor($actor);
+            $source = $this->owned($actor, $sourceId);
+            if (DictationState::Completed !== $source->getState() || $number <= $source->getNumber()) {
+                throw new ConflictHttpException('Ce résultat ne permet pas cette demande.');
+            }
+            $criteria = ['user' => $actor, 'dictation' => $source->getDictation()];
+            $repository = $this->em->getRepository(DictationAttempt::class);
+            $existing = $repository->findOneBy($criteria + ['number' => $number]);
+            if (null !== $existing) {
+                return $existing->getId();
+            }
+            $latest = $repository->findOneBy($criteria, ['number' => 'DESC']);
+            if (null === $latest || $number !== $latest->getNumber() + 1 || DictationState::Completed !== $latest->getState()) {
+                throw new ConflictHttpException('Rechargez le résultat pour retrouver votre dernier essai.');
+            }
+            $version = $source->getVersion();
+            try {
+                foreach ([$version->getCompleteAudio(), $version->getWritingAudio()] as $audio) {
+                    if (null === $audio || [] === $version->getSegments()) {
+                        throw new \DomainException();
+                    }
+                    $storage->verify($audio);
+                }
+            } catch (\DomainException|\RuntimeException $error) {
+                throw new ConflictHttpException('Les pistes de cette version sont indisponibles. Votre résultat est conservé.', $error);
+            }
+            $progress = $this->progress->read($actor, $source->getDictation()->getSection());
+            $attempt = new DictationAttempt($actor, $version, $progress['started'], $number);
+            $this->em->persist($attempt);
+            $this->em->flush();
+
+            return $attempt->getId();
         });
     }
 
@@ -69,9 +108,12 @@ final class DictationAttemptService
         return $this->em->wrapInTransaction(function () use ($actor, $attemptId, $learnerView): array {
             $this->lockActor($actor);
             $attempt = $this->owned($actor, $attemptId);
+            if ($learnerView) {
+                return $this->learnerProjection($attempt, includeResultIssues: true);
+            }
             $progress = $this->progress->read($actor, $attempt->getDictation()->getSection());
 
-            return $learnerView ? $this->learnerProjection($attempt, $progress['complete']) : $this->present($attempt, $progress['complete']);
+            return $this->present($attempt, $progress['complete']);
         });
     }
 
@@ -83,12 +125,12 @@ final class DictationAttemptService
             $attempt = $this->owned($actor, $attemptId);
             $progress = $this->progress->read($actor, $attempt->getDictation()->getSection());
             if ($learnerView) {
-                $this->learnerProjection($attempt, $progress['complete']);
+                $this->learnerProjection($attempt);
             }
-            $attempt->transition($action, $expectedRevision, $copy, $progress['complete'], $progress['started'], $this->engine, $this->tokenizer);
+            $attempt->transition($action, $expectedRevision, $copy, $progress['started'], $this->engine, $this->tokenizer);
             $this->em->flush();
 
-            return $learnerView ? $this->learnerProjection($attempt, $progress['complete']) : $this->present($attempt, $progress['complete']);
+            return $learnerView ? $this->learnerProjection($attempt) : $this->present($attempt, $progress['complete']);
         });
     }
 
@@ -106,36 +148,23 @@ final class DictationAttemptService
     /** Explicit learner allowlist, checked under the same lock as SAVE (before receipt replay).
      * @return array<string, mixed>
      */
-    private function learnerProjection(DictationAttempt $attempt, bool $coursesComplete): array
+    private function learnerProjection(DictationAttempt $attempt, bool $includeResultIssues = false): array
     {
         $version = $attempt->getVersion();
         $state = $attempt->getState();
         $data = ['attemptId' => $attempt->getId(), 'state' => $state->value, 'revision' => $attempt->getRevision(), 'title' => $version->getTitle()];
-        if (in_array($state, [DictationState::AwaitingCourses, DictationState::Reviewing, DictationState::Completed], true)) {
-            $summary = $attempt->getClosedResult();
-            unset($summary['issues']);
-            $data += ['coursesComplete' => $coursesComplete,
-                'canResume' => DictationState::AwaitingCourses === $state && $coursesComplete,
-                'canFinalize' => DictationState::Reviewing === $state && $coursesComplete,
-                'canConsultCorrection' => DictationState::Completed === $state && $coursesComplete];
-            if (DictationState::Completed === $state) {
-                $data += ['finalCopy' => $attempt->getFinalCopy() ?? $attempt->getClosedCopy(),
-                    'finalResult' => $attempt->getFinalResult() ?? $summary,
-                    'finalResultSource' => null !== $attempt->getFinalResult() ? 'post_courses' : 'initial_closure'];
-                if ($data['canConsultCorrection']) {
-                    $data += ['canonicalText' => $version->getCanonicalText(), 'correctionContent' => $version->getCorrectionContent()];
-                }
-
-                return $data;
+        if (DictationState::Completed === $state) {
+            $result = $this->result($attempt);
+            if ($includeResultIssues) {
+                $result['issues'] = $result['finalResult']['noErrors'] ? [] : $attempt->resultIssues($this->engine);
             }
 
-            return $data + ['closedCopy' => $attempt->getClosedCopy(), 'closedResult' => $summary, 'prerequisiteSatisfied' => $attempt->isPrerequisiteSatisfied()];
+            return $data + $result;
         }
         // Only these editable states receive the draft, counts and public segment bounds.
         if (!in_array($state, [DictationState::Writing, DictationState::SelfCorrection, DictationState::Resuming], true)) {
             throw new ConflictHttpException('Phase indisponible.');
         }
-        $data += ['coursesComplete' => $coursesComplete];
         if (null === $version->getCompleteAudio() || null === $version->getWritingAudio() || [] === $version->getSegments()) {
             throw new ConflictHttpException('Cette version ne dispose pas encore des pistes et segments nécessaires.');
         }
@@ -171,8 +200,8 @@ final class DictationAttemptService
         $data = ['attemptId' => $attempt->getId(), 'state' => $state->value, 'revision' => $attempt->getRevision(),
             'title' => $attempt->getVersion()->getTitle(), 'latePassage' => $attempt->isLatePassage(),
             'prerequisiteSatisfied' => $attempt->isPrerequisiteSatisfied(), 'coursesComplete' => $coursesComplete,
-            'canResume' => DictationState::AwaitingCourses === $state && $coursesComplete,
-            'canConsultCorrection' => DictationState::Completed === $state && $coursesComplete,
+            'canResume' => false,
+            'canConsultCorrection' => DictationState::Completed === $state,
             'dates' => $attempt->dates()];
         if (in_array($state, [DictationState::Writing, DictationState::SelfCorrection, DictationState::Resuming], true)) {
             $data['draft'] = $attempt->getDraft();
@@ -188,12 +217,25 @@ final class DictationAttemptService
             $data['closedResult'] = $summary;
         }
         if ($data['canConsultCorrection']) {
-            $data['finalCopy'] = $attempt->getFinalCopy() ?? $attempt->getClosedCopy();
-            $data['finalResult'] = $attempt->getFinalResult() ?? $data['closedResult'];
-            $data['finalResultSource'] = null !== $attempt->getFinalResult() ? 'post_courses' : 'initial_closure';
-            $data['correctionContent'] = $attempt->getVersion()->getCorrectionContent();
+            $data += $this->result($attempt);
         }
 
         return $data;
+    }
+
+    /** @return array<string, mixed> */
+    private function result(DictationAttempt $attempt): array
+    {
+        $copy = $attempt->getFinalCopy();
+        $result = null === $copy ? $attempt->getClosedResult() : $attempt->getFinalResult();
+        unset($result['issues']);
+
+        return [
+            'finalCopy' => $copy ?? $attempt->getClosedCopy(),
+            'finalResult' => $result,
+            'canConsultCorrection' => true,
+            'canonicalText' => $attempt->getVersion()->getCanonicalText(),
+            'correctionContent' => $attempt->getVersion()->getCorrectionContent(),
+        ];
     }
 }

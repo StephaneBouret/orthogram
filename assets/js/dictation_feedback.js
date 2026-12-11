@@ -5,9 +5,9 @@ export function renderFeedback(container, copy, issues, activate) {
         .sort((a, b) => a.start - b.start || a.end - b.end || a.number - b.number);
     const boundaries = [...new Set([0, copy.length, ...ordered.flatMap(issue => [issue.start, issue.end])])].sort((a, b) => a - b);
     const fragment = document.createDocumentFragment();
-    const button = (text, matches, start, end) => {
-        const element = document.createElement('button');
-        element.type = 'button';
+    const mark = (text, matches, start, end) => {
+        const element = document.createElement(activate ? 'button' : 'span');
+        if (activate) element.type = 'button';
         element.className = 'dictation-issue';
         element.classList.toggle('dictation-omission', start === end);
         element.classList.toggle('dictation-punctuation', matches.some(issue => issue.domain === 'punctuation'));
@@ -15,9 +15,9 @@ export function renderFeedback(container, copy, issues, activate) {
         element.textContent = text;
         const description = matches.map(issue => `Signalement ${issue.number} : ${issue.domain === 'punctuation' ? 'ponctuation à revoir' : 'orthographe à revoir'}${issue.start === issue.end ? ', point d’insertion' : ''}`).join(' ; ');
         const passage = start !== end ? `« ${text} ». ` : '';
-        element.setAttribute('aria-label', `${passage}${description}. Rejoindre l’autocorrection.`);
+        element.setAttribute('aria-label', `${passage}${description}.${activate ? ' Rejoindre l’autocorrection.' : ''}`);
         element.title = description;
-        if (matches.some(issue => issue.domain === 'punctuation')) {
+        if (activate && matches.some(issue => issue.domain === 'punctuation')) {
             const help = document.createElement('span');
             help.className = 'dictation-issue-help';
             help.setAttribute('aria-hidden', 'true');
@@ -37,16 +37,16 @@ export function renderFeedback(container, copy, issues, activate) {
             element.addEventListener('mouseenter', placeHelp);
             element.addEventListener('focus', placeHelp);
         }
-        element.addEventListener('click', () => activate(start, end));
+        if (activate) element.addEventListener('click', () => activate(start, end));
         fragment.append(element);
     };
     boundaries.forEach((start, index) => {
-        for (const issue of ordered.filter(issue => issue.start === start && issue.end === start)) button('', [issue], start, start);
+        for (const issue of ordered.filter(issue => issue.start === start && issue.end === start)) mark('', [issue], start, start);
         const end = boundaries[index + 1];
         if (end === undefined) return;
         const text = copy.slice(start, end);
         const matches = ordered.filter(issue => issue.start <= start && issue.end >= end && issue.start !== issue.end);
-        if (matches.length) button(text, matches, start, end);
+        if (matches.length) mark(text, matches, start, end);
         else fragment.append(document.createTextNode(text));
     });
     container.replaceChildren(fragment);

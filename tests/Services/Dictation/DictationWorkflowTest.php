@@ -29,9 +29,9 @@ final class DictationWorkflowTest extends TestCase
         return new DictationAttempt(new User(), $version, false);
     }
 
-    private function apply(DictationAttempt $attempt, Action $action, ?string $copy = null, bool $complete = false, ?int $revision = null, bool $started = false): void
+    private function apply(DictationAttempt $attempt, Action $action, ?string $copy = null, ?int $revision = null, bool $started = false): void
     {
-        $attempt->transition($action, $revision ?? $attempt->getRevision(), $copy, $complete, $started, new DictationCorrector(), new DictationTokenizer());
+        $attempt->transition($action, $revision ?? $attempt->getRevision(), $copy, $started, new DictationCorrector(), new DictationTokenizer());
     }
 
     public function testNormalPathKeepsExactCopiesAndOnlyRealEvaluations(): void
@@ -52,13 +52,8 @@ final class DictationWorkflowTest extends TestCase
         $this->apply($attempt, Action::Close, 'L’ecole ouvre.');
         self::assertTrue($attempt->isPrerequisiteSatisfied());
         self::assertArrayNotHasKey('issues', $attempt->getClosedResult());
-        $this->apply($attempt, Action::Resume, complete: true);
-        self::assertSame('L’ecole ouvre.', $attempt->getDraft());
-        $this->apply($attempt, Action::Finalize, "L’e\u{0301}cole ouvre.", true);
         self::assertSame(State::Completed, $attempt->getState());
-        self::assertSame("L’e\u{0301}cole ouvre.", $attempt->getFinalCopy());
-        self::assertTrue($attempt->getFinalResult()['noErrors']);
-        self::assertArrayNotHasKey('issues', $attempt->getFinalResult());
+        self::assertFalse($attempt->getClosedResult()['noErrors']);
         self::assertSame($feedback, $attempt->getInitialResult());
         self::assertFalse($attempt->isLatePassage());
     }
@@ -67,11 +62,7 @@ final class DictationWorkflowTest extends TestCase
     {
         $a = $this->attempt();
         $this->apply($a, Action::Evaluate, 'L’école ouvre.');
-        self::assertSame(State::AwaitingCourses, $a->getState());
         self::assertSame($a->getInitialResult(), $a->getClosedResult());
-        $this->apply($a, Action::Resume, complete: true);
-        self::assertSame(State::Reviewing, $a->getState());
-        $this->apply($a, Action::Finalize, complete: true);
         self::assertNull($a->getFinalCopy());
         self::assertNull($a->getFinalResult());
         self::assertSame(State::Completed, $a->getState());
@@ -81,15 +72,13 @@ final class DictationWorkflowTest extends TestCase
     {
         $a = $this->attempt();
         $this->apply($a, Action::Evaluate, 'L’ ouvre.');
-        $this->apply($a, Action::Close, 'L’ecole ouvre.');
-        $this->apply($a, Action::Resume, complete: true);
         $revision = $a->getRevision();
         $this->apply($a, Action::Save, 'nouveau brouillon');
         try {
-            $this->apply($a, Action::Finalize, 'ancienne copie', true, $revision);
+            $this->apply($a, Action::Close, 'ancienne copie', revision: $revision);
             self::fail('Une finalisation périmée doit être refusée.');
         } catch (ConflictHttpException) {
-            self::assertSame(State::Resuming, $a->getState());
+            self::assertSame(State::SelfCorrection, $a->getState());
             self::assertSame('nouveau brouillon', $a->getDraft());
             self::assertNull($a->getFinalResult());
         }
@@ -100,9 +89,7 @@ final class DictationWorkflowTest extends TestCase
         $a = $this->attempt();
         $this->apply($a, Action::Evaluate, 'L’ ouvre.');
         $this->apply($a, Action::Close, 'L’école ouvre.');
-        $this->apply($a, Action::Resume, complete: true);
-        self::assertSame(State::Reviewing, $a->getState());
-        $this->apply($a, Action::Finalize, complete: true);
+        self::assertSame(State::Completed, $a->getState());
         self::assertNull($a->getFinalResult());
         self::assertSame(66.7, $a->getInitialResult()['score']);
         self::assertSame(100.0, $a->getClosedResult()['score']);
@@ -116,15 +103,15 @@ final class DictationWorkflowTest extends TestCase
         self::assertFalse($a->getInitialResult()['noErrors']);
         self::assertSame(State::SelfCorrection, $a->getState());
         $this->apply($a, Action::Close, 'L’école ouvre');
-        $this->apply($a, Action::Resume, complete: true);
-        self::assertSame(State::Resuming, $a->getState());
+        self::assertFalse($a->getClosedResult()['noErrors']);
+        self::assertSame(State::Completed, $a->getState());
     }
 
     public function testZeroScoreStillClosesPrerequisiteAndDetectsLatePassage(): void
     {
         $a = $this->attempt();
-        $this->apply($a, Action::Evaluate, 'x y z', started: true);
-        $this->apply($a, Action::Close, 'x y z');
+        $this->apply($a, Action::Evaluate, 'x y z');
+        $this->apply($a, Action::Close, 'x y z', started: true);
         self::assertSame(0.0, $a->getClosedResult()['score']);
         self::assertTrue($a->isPrerequisiteSatisfied());
         self::assertTrue($a->isLatePassage());
@@ -188,12 +175,6 @@ final class DictationWorkflowTest extends TestCase
         if (in_array($case, ['close twice differently', 'late save', 'resume early', 'finalize early', 'save after completion'], true)) {
             $this->apply($a, Action::Close, 'L’ ouvre.');
         }
-        if (in_array($case, ['finalize early', 'save after completion'], true)) {
-            $this->apply($a, Action::Resume, complete: true);
-        }
-        if ('save after completion' === $case) {
-            $this->apply($a, Action::Finalize, 'L’école ouvre.', true);
-        }
         $this->expectException(ConflictHttpException::class);
         match ($case) {
             'stale save' => $this->apply($a, Action::Save, 'autre', revision: 0),
@@ -219,9 +200,9 @@ final class DictationWorkflowTest extends TestCase
         $allowed = [
             State::Writing->value => [Action::Save, Action::Evaluate],
             State::SelfCorrection->value => [Action::Save, Action::Close],
-            State::AwaitingCourses->value => [Action::Resume],
+            State::AwaitingCourses->value => [],
             State::Resuming->value => [Action::Save, Action::Finalize],
-            State::Reviewing->value => [Action::Finalize],
+            State::Reviewing->value => [],
             State::Completed->value => [],
         ];
         foreach (State::cases() as $state) {
@@ -237,24 +218,10 @@ final class DictationWorkflowTest extends TestCase
     public function testEveryForbiddenStateTransition(State $state, Action $action): void
     {
         $a = $this->attempt();
-        if (State::Reviewing === $state) {
-            $this->apply($a, Action::Evaluate, 'L’école ouvre.');
-            $this->apply($a, Action::Resume, complete: true);
-        } elseif (State::Writing !== $state) {
-            $this->apply($a, Action::Evaluate, 'L’ ouvre.');
-            if (State::SelfCorrection !== $state) {
-                $this->apply($a, Action::Close, 'L’ ouvre.');
-            }
-            if (in_array($state, [State::Resuming, State::Completed], true)) {
-                $this->apply($a, Action::Resume, complete: true);
-            }
-            if (State::Completed === $state) {
-                $this->apply($a, Action::Finalize, 'L’école ouvre.', true);
-            }
-        }
+        (new \ReflectionProperty($a, 'state'))->setValue($a, $state);
         self::assertSame($state, $a->getState());
         $this->expectException(ConflictHttpException::class);
-        $this->apply($a, $action, 'autre', true);
+        $this->apply($a, $action, 'autre');
     }
 
     public function testPublishedVersionCannotBeDeleted(): void

@@ -7,10 +7,7 @@
 {% block body %}
 <main class="container py-5 dictation-page">
     <h1>Votre dictée</h1>
-    <p>Cette première dictée vous aide à repérer vos points à travailler. Aucun score minimum n’est demandé : vos erreurs sont le point de départ de votre progression.</p>
-    {% if isPrerequisite %}
-        <p class="alert alert-info">Terminez cette dictée initiale et son autocorrection pour accéder aux cours privés de « {{ sectionName }} ».</p>
-    {% endif %}
+    <p>Cette dictée facultative vous aide à repérer vos points à travailler. Vous pouvez consulter les cours du module dès maintenant et accéder au corrigé dès la clôture de votre copie.</p>
     <p>Écoutez les pistes et écrivez votre copie. Votre saisie sera enregistrée automatiquement.</p>
     <form method="post" action="{{ path('app_dictation_start', {id: dictationId}) }}" data-turbo="false">
         <input type="hidden" name="_token" value="{{ csrf_token('dictation_start_' ~ dictationId) }}">

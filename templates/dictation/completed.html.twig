@@ -11,21 +11,51 @@
 {% block body %}
 <main class="container py-4 dictation-page">
     <h1>{{ writing.title }}</h1>
-    <p class="alert alert-info">Votre dictée est terminée. Votre copie et votre résultat sont définitifs.</p>
+    <p class="alert alert-info">{{ writing.finalResult.noErrors ? 'Bravo, votre dictée est sans faute !' : 'Votre dictée est terminée. Retrouvez les passages à revoir dans votre copie et comparez-les au texte corrigé.' }}</p>
     {% include 'dictation/_summary.html.twig' with {result: writing.finalResult} only %}
-    {% if writing.finalResultSource == 'initial_closure' %}<p>Aucune erreur ne restait à corriger. Ce bilan reprend le résultat de votre copie clôturée, sans nouvelle évaluation.</p>{% endif %}
-    <h2 class="h4">Votre copie définitive</h2>
-    <div class="dictation-frozen mb-4" id="dictation-final-copy">{{ writing.finalCopy }}</div>
-    {% if writing.canConsultCorrection %}
-        <h2 class="h4">Texte corrigé</h2>
-        <div class="dictation-frozen mb-4" id="dictation-corrected-text">{{ writing.canonicalText }}</div>
-        {% if writing.correctionContent is not empty %}
-            <h2 class="h4">Les explications de Caroline</h2>
-            <div class="dictation-frozen mb-4" id="dictation-explanations">{{ writing.correctionContent }}</div>
-        {% endif %}
-    {% else %}
-        <p class="alert alert-warning">Validez tous les cours de la section pour consulter à nouveau le corrigé. Votre copie et votre résultat sont conservés.</p>
+    <h2 class="h4">Votre copie clôturée</h2>
+    {% if writing.issues %}<p class="small">L’orange souligne l’orthographe, les pointillés indiquent la ponctuation et ↧ signale une insertion.</p>{% endif %}
+    <div class="dictation-frozen mb-4" id="dictation-final-copy" data-controller="dictation-result"
+         data-dictation-result-feedback-value="{{ {copy: writing.finalCopy, issues: writing.issues}|json_encode|e('html_attr') }}">{{ writing.finalCopy }}</div>
+    <h2 class="h4">Texte corrigé</h2>
+    <div class="dictation-frozen mb-4" id="dictation-corrected-text">{{ writing.canonicalText }}</div>
+    {% if writing.correctionContent is not empty %}
+        <h2 class="h4">Les explications de Caroline</h2>
+        <div class="dictation-frozen mb-4" id="dictation-explanations">{{ writing.correctionContent }}</div>
     {% endif %}
-    <a class="btn btn-primary mt-3" href="{{ summaryUrl }}">Retour au sommaire</a>
+    <div class="dictation-result-actions">
+        {% if moduleUrl %}<a class="dictation-action dictation-action-primary" href="{{ moduleUrl }}">Consulter les cours du module</a>{% endif %}
+        {% if (history|first).state.value == 'completed' %}
+            {% set nextNumber = (history|first).number + 1 %}
+            <form method="post" action="{{ path('app_dictation_retry', {id: writing.attemptId}) }}" data-turbo="false">
+                <input type="hidden" name="number" value="{{ nextNumber }}">
+                <input type="hidden" name="_token" value="{{ csrf_token('dictation_retry_' ~ writing.attemptId ~ '_' ~ nextNumber) }}">
+                <button type="submit" class="dictation-action dictation-action-secondary">Refaire la dictée</button>
+            </form>
+        {% else %}
+            <a class="dictation-action dictation-action-secondary" href="{{ path('app_dictation_write', {id: (history|first).id}) }}">Poursuivre ma dictée</a>
+        {% endif %}
+        <a class="dictation-action orthogram-nav-link" href="{{ summaryUrl }}">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i><span>Retour au sommaire</span>
+        </a>
+    </div>
+    {% if history|length > 1 %}
+        <nav class="dictation-history mt-4" aria-labelledby="dictation-history-title">
+            <h2 class="h5 mb-2" id="dictation-history-title">Mes essais</h2>
+            <ul>
+                {% for item in history %}
+                    {% if item.state.value == 'completed' %}
+                        {% set current = item.id == writing.attemptId %}
+                        <li>
+                            <a class="dictation-action dictation-attempt" href="{{ path('app_dictation_write', {id: item.id}) }}"{% if current %} aria-current="page"{% endif %}>
+                                {% if current %}<i class="bi bi-check-circle-fill" aria-hidden="true"></i>{% endif %}
+                                <span>Essai {{ item.number }}</span>
+                            </a>
+                        </li>
+                    {% endif %}
+                {% endfor %}
+            </ul>
+        </nav>
+    {% endif %}
 </main>
 {% endblock %}

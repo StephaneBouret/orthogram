@@ -66,13 +66,10 @@ final class CourseSearchController extends AbstractController
     }
 
     #[Route('/course/details/{id}', name: 'app_course_details', methods: ['GET'])]
-    public function details(Courses $course, \App\Twig\DictationJourneyExtension $dictationJourney): JsonResponse
+    public function details(Courses $course): JsonResponse
     {
         if (null === $this->getUser()) {
             $this->denyAccessUnlessGranted(CourseVoter::INTERACT, $course);
-        }
-        if (null !== $url = $dictationJourney->prerequisite($course)) {
-            return new JsonResponse(['url' => $url, 'prerequisite' => 'Terminez la dictée initiale de cette section.'], 200, ['Cache-Control' => 'private, no-store']);
         }
         $freeReading = $course->isFreeLesson() && null !== $course->getSection()
             && $this->isGranted(CourseVoter::SECTION_VIEW, $course->getSection())

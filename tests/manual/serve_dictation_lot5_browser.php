@@ -29,31 +29,23 @@ try {
     $em->persist($subscription);
     $em->flush();
     $editorial = new App\Services\Dictation\DictationEditorialService($em, new App\Services\Dictation\DictationCorrector(), App\Tests\Support\DictationAudioFixture::storage());
-    $workflow = App\Tests\Support\DictationFactory::service($em);
     for ($i = 1; $i <= 7; ++$i) {
         if ($i > 1) {
             [, , $source, $course] = App\Tests\Support\DictationFactory::create($em);
         }
         $draft = $editorial->cloneVersion($source, $source->getRevision());
-        $draft->edit('Recette lot 5 — '.$i, 'L’école ouvre.', 5 === $i ? null : "Explications synthétiques.\n<b>Texte inerte</b>");
+        $reference = 2 === $i && '--automated' === $argv[1] ? 'À l’école, les élèves ouvrent leurs cahiers.' : 'L’école ouvre.';
+        if (1 === $i && '--regression' !== $argv[1]) {
+            $reference = isset($argv[2])
+                ? json_decode(file_get_contents($argv[2]), true, flags: JSON_THROW_ON_ERROR)['reference']
+                : trim(file_get_contents(dirname(__DIR__).'/Fixtures/Dictation/module-126.txt'));
+        }
+        $title = 1 === $i ? (isset($argv[2]) ? 'Dictée de recette' : 'Chaque mot compte') : 'Recette lot 5 — '.$i;
+        $explanation = 1 === $i ? '« Chaque » accompagne un nom au singulier. On écrit donc « chaque mot ».' : null;
+        $draft->edit($title, $reference, $explanation);
         $draft->editSegments([['start' => 0, 'end' => 600], ['start' => 600, 'end' => 1200], ['start' => 1200, 'end' => 1800]]);
         $editorial->saveDraft($draft, $draft->getRevision());
         $editorial->publish($draft, $draft->getRevision());
-        if ('--regression' === $argv[1]) {
-            continue; // Empty journeys for the unchanged lot 3/4 browser suites.
-        }
-        $state = $workflow->start($user, $source->getDictation()->getId());
-        $state = $workflow->transition($user, $state['attemptId'], App\Enum\DictationAction::Evaluate, 0, 4 === $i ? 'L’école ouvre.' : 'L’ ouvre.');
-        if ('self_correction' === $state['state']) {
-            $workflow->transition($user, $state['attemptId'], App\Enum\DictationAction::Close, 1, match ($i) {
-                5 => 'L’école ouvre.',
-                6 => 'L’école ouvre',
-                default => "L’ecole ouvre.\nCopie clôturée.",
-            });
-        }
-        // Actual Lesson rows: no client flag, no direct attempt-state mutation.
-        $em->persist((new App\Entity\Lesson())->setName('Cours validé de recette')->setUser($user)->setCourse($course)->setStatus(App\Enum\LessonStatus::DONE));
-        $em->flush();
     }
     // Direct process handle: no cmd.exe intermediary left alive on Windows teardown.
     $server = proc_open([PHP_BINARY, '-d', 'xdebug.mode=off', '-S', '127.0.0.1:8815', '-t', 'public', 'tests/manual/dictation_lot3_browser_router.php'], [

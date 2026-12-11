@@ -332,33 +332,13 @@ la phrase suivante. Le corpus inclut aussi un mot composé de 19 999 unités UTF
 et une longue suite de marques combinatoires : pas d'épuisement de pile PCRE ni
 de texte ignoré.
 
-## Contexte à conserver pour les lots suivants
+## Utilisation dans le parcours apprenant
 
-Décision explicite de Stéphane et Caroline : **dictée initiale obligatoire avant
-les cours de la section concernée**, après les fondamentaux. L'architecture
-retenue la rattache à `Sections`, hors du décompte des cours qui ouvre la reprise,
-avec versions éditoriales immuables et conservation des copies/résultats réels.
+« Voir mes erreurs » applique la correction une seule fois à la première copie.
+Le champ `noErrors` décide de la clôture immédiate. En autocorrection, les
+repères restent attachés à la première copie et le bouton « Terminer » évalue
+le texte soumis. Le résultat affiche le bilan enregistré et les positions de
+la copie effectivement présentée. Le barème et la gestion des variantes
+s’appliquent à la version figée de chaque essai.
 
-Parcours validé : terminer la phase initiale ouvre les cours sans score minimal ;
-copie vide refusée par le futur parcours, copie incomplète recevable ; signalement
-initial unique et figé ; reprise après les cours sans nouveau signalement.
-Préserver les accès déjà commencés, identifier les tentatives tardives et
-préserver la politique des cours gratuits. Les règles de déploiement restent à
-préciser. Propriété, droits, autosave, idempotence et concurrence restent à créer.
-
-Si aucun écart ne subsiste dès la première évaluation ou après autocorrection,
-éviter les phases inutiles, conserver uniquement les résultats
-réellement obtenus, puis proposer le bilan après les cours. Aucun score fictif.
-Le corrigé de Caroline reste fermé jusqu'à la fin des cours et la finalisation
-applicable, même sans erreur.
-
-Le verrou pédagogique devra couvrir la recherche et son autocomplétion, les
-extraits, les liens directs et les actions serveur, tout en préservant la
-politique des cours gratuits. Ces contrôles ne sont pas implémentés dans le lot 1.
-
-EasyAdmin gérera titre, section, référence, commentaire facultatif, deux audios et
-segments. Toute modification publiée créera une nouvelle version ; remplacement
-audio = nouvelle validation des segments. Préserver les anciens médias.
-L'interface future utilisera CSS Orthogram, thèmes, Stimulus, marqueurs accessibles,
-édition locale/large et commandes audio segmentées respectant la saisie et Tab.
-Aucun de ces états, droits, modèles, médias ou écrans n'est implémenté au lot 1.
+[Parcours, compatibilité et recette](dictation_lot5_contract.md)

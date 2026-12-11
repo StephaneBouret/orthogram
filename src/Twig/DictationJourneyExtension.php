@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Twig;
 
-use App\Entity\Courses;
 use App\Entity\Sections;
 use App\Entity\User;
 use App\Enum\DictationState;
@@ -20,7 +19,7 @@ final class DictationJourneyExtension
     {
     }
 
-    /** @return array{url: string, label: string, afterLabel: string, closed: bool, completed: bool, locked: bool}|null */
+    /** @return array{url: string, label: string, closed: bool, resultUrl: ?string}|null */
     #[AsTwigFunction('dictation_journey')]
     public function section(Sections $section): ?array
     {
@@ -42,28 +41,12 @@ final class DictationJourneyExtension
                 null => 'Commencer la dictée',
                 DictationState::Writing => 'Poursuivre l’écriture',
                 DictationState::SelfCorrection => 'Poursuivre l’autocorrection',
-                default => 'Dictée initiale clôturée',
+                DictationState::Resuming => 'Poursuivre l’autocorrection',
+                default => 'Dictée clôturée',
             },
-            'afterLabel' => match ($state) {
-                DictationState::Completed => 'Consulter le résultat définitif',
-                DictationState::Reviewing => 'Consulter ma copie et finaliser',
-                DictationState::Resuming => 'Poursuivre ma dictée après les cours',
-                default => ($attempt?->closedWithoutErrors() ?? false) ? 'Retrouver ma copie sans erreur' : 'Reprendre ma dictée après les cours',
-            },
-            'closed' => $attempt?->isPrerequisiteSatisfied() ?? false,
-            'completed' => DictationState::Completed === $state,
-            'locked' => $journey['locked'],
+            'closed' => null !== $journey['completed'],
+            'resultUrl' => null !== $journey['completed'] && $journey['completed'] !== $attempt
+                ? $this->urls->generate('app_dictation_write', ['id' => $journey['completed']->getId()]) : null,
         ];
-    }
-
-    #[AsTwigFunction('dictation_course_prerequisite')]
-    public function prerequisite(Courses $course): ?string
-    {
-        if (!$course->isPublished() || $course->isFreeLesson() || null === $course->getSection()) {
-            return null;
-        }
-        $journey = $this->section($course->getSection());
-
-        return ($journey['locked'] ?? false) ? $journey['url'] : null;
     }
 }

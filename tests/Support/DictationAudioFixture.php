@@ -11,7 +11,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final class DictationAudioFixture
 {
-    public static function storage(): DictationAudioStorage
+    public static function directory(): string
     {
         if (!isset($_SERVER['DICTATION_STORAGE_DIR'])) {
             $root = sys_get_temp_dir().'/orthogram-dictation-tests-'.bin2hex(random_bytes(10));
@@ -20,7 +20,12 @@ final class DictationAudioFixture
             register_shutdown_function(static fn () => (new Filesystem())->remove($root));
         }
 
-        return new DictationAudioStorage($_SERVER['DICTATION_STORAGE_DIR'], dirname(__DIR__, 2).'/public');
+        return $_SERVER['DICTATION_STORAGE_DIR'];
+    }
+
+    public static function storage(): DictationAudioStorage
+    {
+        return new DictationAudioStorage(self::directory(), dirname(__DIR__, 2).'/public');
     }
 
     public static function upload(): UploadedFile

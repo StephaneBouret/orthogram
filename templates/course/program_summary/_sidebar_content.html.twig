@@ -3,7 +3,7 @@
 {% set currentCourse = currentCourse|default(null) %}
 {% set expandedSectionId = currentSection ? currentSection.id : (currentCourse ? currentCourse.section.id : null) %}
 
-<ol class="sticky-contents pl-0 list-unstyled" data-controller="course-sidebar">
+<ol class="sticky-contents pl-0 list-unstyled" data-controller="course-sidebar"{% if app.request.query.has('section') and currentSection %} data-course-sidebar-target-id-value="{{ currentSection.id }}"{% endif %}>
     <li class="list-group list-group-xs list-group-menu mb-6">
         <section class="d-flex align-items-start">
             <div>
@@ -88,7 +88,6 @@
                         {% else %}
                             <li class="text-muted">Aucun cours pour le moment</li>
                         {% endfor %}
-                        {% include 'course/_dictation_entry.html.twig' with {position: 'after'} %}
                     </ol>
                 </div>
             </nav>

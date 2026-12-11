@@ -1,5 +1,7 @@
 # Lot 6 — intégration des dictées au parcours de formation
 
+> Historique d’octobre 2026. Pour la recette actuelle, suivre le [contrat des dictées facultatives](dictation_lot5_contract.md). Il remplace les règles d’inscription, de verrouillage et de reprise décrites ici.
+
 Travail du 17 octobre 2026 sur `preprod`, à partir de
 `cabb42d64f3070700c4c26854a8dbff536db3b62`. Aucun commit, push, déploiement,
 accès Hostinger ni modification des données de formation de développement.

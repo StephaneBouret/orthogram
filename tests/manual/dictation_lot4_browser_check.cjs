@@ -136,8 +136,8 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         await evaluate('window.release()');await wait(`document.querySelector('#dictation-save').textContent.includes('Confirmation non reçue')`);
         await check(`document.querySelector('#dictation-copy').readOnly&&!document.querySelector('[data-dictation-writing-target="recovery"]').hidden`, 'clôture incertaine : saisie protégée et récupération disponible');
         await evaluate(`window.fetch=async(...args)=>{if(args[1]?.body){const body=JSON.parse(args[1].body);if(JSON.stringify(body)!==${JSON.stringify(JSON.stringify(closeBody))})throw Error('Replay changed');}return window.realFetch(...args)}`);
-        await click(button('retry'));await wait(`document.querySelector('#dictation-closed-copy')`);
-        await check(`document.querySelector('#dictation-closed-copy').textContent===${JSON.stringify(finalCopy)}&&!document.querySelector('[data-dictation-writing-target="feedback"]')&&!document.querySelector('textarea')`, 'CLOSE rejoué : copie exacte clôturée, aucun signalement ni éditeur');
+        await click(button('retry'));await wait(`document.querySelector('#dictation-final-copy')`);
+        await check(`document.querySelector('#dictation-final-copy').textContent===${JSON.stringify(finalCopy)}&&!document.querySelector('[data-dictation-writing-target="feedback"]')&&!document.querySelector('textarea')`, 'CLOSE rejoué : copie exacte clôturée, repères définitifs sans éditeur');
 
         await begin(3);
         await click(button('submit'));await wait(`document.querySelector('#dictation-save').textContent.includes('vide')`);
@@ -153,11 +153,11 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         await check(`document.querySelector('.dictation-summary').textContent.includes('100,0')&&document.querySelector('.dictation-punctuation')`, 'évaluation rejouée sans second calcul ; ponctuation affichée sans signe attendu');
         await reload();await phase('self_correction');
         await check(`document.querySelector(${JSON.stringify(button('submit'))}).textContent==='Terminer'`, 'rechargement : aucune seconde évaluation proposée');
-        await click(button('submit'));await wait(`document.querySelector('#dictation-closed-copy')`);
+        await click(button('submit'));await wait(`document.querySelector('#dictation-final-copy')`);
         await check(`document.querySelector('.dictation-summary').textContent.includes('1 zone')`, 'clôture autorisée sans modifier chaque signalement');
 
-        await begin(4);await field('L’école ouvre.');await click(button('submit'));await wait(`document.querySelector('#dictation-closed-copy')`);
-        await check(`document.querySelector('main').textContent.includes('Bravo')&&!document.querySelector('textarea')&&!document.querySelector('.dictation-issue')`, 'copie parfaite : clôture directe, aucun corrigé');
+        await begin(4);await field('L’école ouvre.');await click(button('submit'));await wait(`document.querySelector('#dictation-final-copy')`);
+        await check(`document.querySelector('main').textContent.includes('Bravo')&&document.querySelector('#dictation-corrected-text')&&!document.querySelector('textarea')&&!document.querySelector('.dictation-issue')`, 'copie parfaite : clôture directe et corrigé immédiat');
         // Two real tabs, each holding the same revision, compete for EVALUATE then CLOSE.
         await begin(5);
         const url=await evaluate('location.href');
@@ -173,7 +173,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
             let conflict=false;for(let i=0;i<100;i++){const r=await otherEval(`document.querySelector('#dictation-save').textContent.includes('périmée')&&document.querySelector('#dictation-copy').value==='Texte local B'&&!document.querySelector('[data-dictation-writing-target="recovery"]').hidden`);if(r.result?.value){conflict=true;break;}await delay(100);}
             if(!conflict)throw Error('EVALUATE tab conflict not shown');console.log('OK deux onglets : évaluation concurrente refusée, texte B préservé');
             await otherEval(`window.addEventListener('beforeunload',e=>e.stopImmediatePropagation(),{capture:true});location.reload()`);await delay(1200);
-            await click(button('submit'));await wait(`document.querySelector('#dictation-closed-copy')`);
+            await click(button('submit'));await wait(`document.querySelector('#dictation-final-copy')`);
             await otherEval(`document.querySelector('#dictation-copy').value='Autocorrection locale B';document.querySelector('[data-dictation-writing-target="submit"]').click()`);
             conflict=false;for(let i=0;i<100;i++){const r=await otherEval(`document.querySelector('#dictation-save').textContent.includes('périmée')&&document.querySelector('#dictation-copy').value==='Autocorrection locale B'`);if(r.result?.value){conflict=true;break;}await delay(100);}
             if(!conflict)throw Error('CLOSE tab conflict not shown');console.log('OK deux onglets : clôture concurrente refusée, aucune adoption de révision');

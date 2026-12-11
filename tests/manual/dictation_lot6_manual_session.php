@@ -12,6 +12,7 @@ if (false !== $socket) {
 // Never inherit an actual media directory, even if supplied by the parent shell.
 unset($_SERVER['DICTATION_STORAGE_DIR'], $_ENV['DICTATION_STORAGE_DIR']);
 require dirname(__DIR__).'/bootstrap.php';
+$audioDirectory = App\Tests\Support\DictationAudioFixture::directory();
 $_SERVER['APP_ENV'] = $_ENV['APP_ENV'] = 'test';
 $_SERVER['DICTATION_LEARNER_ENABLED'] = $_ENV['DICTATION_LEARNER_ENABLED'] = '0';
 $sessionId = bin2hex(random_bytes(8));
@@ -44,7 +45,7 @@ try {
         throw new LogicException('Le compte ancien créé avant activation doit être exempté.');
     }
 
-    // A fresh kernel binds both repositories and the real listener to the isolated DB and enabled flag.
+    // A fresh kernel binds the repositories to the isolated DB and enabled flag.
     $_SERVER['DATABASE_URL'] = $_ENV['DATABASE_URL'] = $database->kernelUrl();
     $_SERVER['DICTATION_LEARNER_ENABLED'] = $_ENV['DICTATION_LEARNER_ENABLED'] = '1';
     $kernel = new App\Kernel('test', true);
@@ -67,7 +68,6 @@ try {
     $reference = 'L’école ouvre ses portes aux enfants chaque lundi matin.';
     $faulty = 'L’ecole ouvre ses porte aux enfants chaque lundi matin.';
     $engine = new App\Services\Dictation\DictationCorrector();
-    $dictations = [];
     foreach ([$section, $empty] as $targetSection) {
         $dictation = new App\Entity\Dictation($targetSection);
         $version = new App\Entity\DictationVersion($dictation, 1, 'Dictée synthétique — '.$targetSection->getName(), $reference, 'Explication synthétique : « école » prend un accent aigu ; « ses portes » est au pluriel.');
@@ -75,7 +75,6 @@ try {
         $version->publish($engine, App\Tests\Support\DictationAudioFixture::storage());
         $em->persist($dictation);
         $em->persist($version);
-        $dictations[] = $dictation;
     }
     $em->flush();
     $new = App\Tests\Support\QuizPlayerFactory::user('nouveau-lot6@example.test')->setRoles(['ROLE_USER'])->setFirstname('Nouveau')->setLastname('RECETTE');
@@ -84,17 +83,15 @@ try {
     $em->persist($new); // Actual enabled prePersist listener, after both publications are committed.
     $em->persist($subscription);
     $em->flush();
-    foreach ($dictations as $dictation) {
-        if (!in_array($dictation->getId(), $new->getDictationPrerequisites() ?? [], true)) {
-            throw new LogicException('Inscription automatique réelle manquante.');
-        }
+    if (null !== $new->getDictationPrerequisites()) {
+        throw new LogicException('Un nouveau compte conserve la dictée facultative.');
     }
     if (0 !== (int) $em->getConnection()->fetchOne('SELECT COUNT(*) FROM dictation_attempt')
         || 0 !== (int) $em->getConnection()->fetchOne('SELECT COUNT(*) FROM lesson')) {
         throw new LogicException('La préparation doit rester sans tentative ni Lesson.');
     }
     mkdir($_SERVER['COURSE_STORAGE_DIR'].'/files');
-    mkdir($_SERVER['DICTATION_STORAGE_DIR'].'/sessions');
+    mkdir($audioDirectory.'/sessions');
     file_put_contents($_SERVER['COURSE_STORAGE_DIR'].'/files/manual-lot6.html.twig', '<h2>Cours synthétique</h2><p>Ce contenu appartient uniquement à la recette isolée. Utilisez « Valider » pour valider ce cours.</p>');
     $deadline = time() + 45 * 60;
     $manifest = [
@@ -102,7 +99,7 @@ try {
         'startUrl' => 'http://127.0.0.1:8815/__recette-lot6/'.$sessionId,
         'summaryUrl' => '/courses/formation-en-orthographe',
         'expiresAt' => $deadline, 'expiresParis' => (new DateTimeImmutable('@'.$deadline))->setTimezone(new DateTimeZone('Europe/Paris'))->format('Y-m-d H:i:s T'),
-        'stop' => $stop, 'dictationStorage' => $_SERVER['DICTATION_STORAGE_DIR'], 'courseStorage' => $_SERVER['COURSE_STORAGE_DIR'],
+        'stop' => $stop, 'dictationStorage' => $audioDirectory, 'courseStorage' => $_SERVER['COURSE_STORAGE_DIR'],
         'users' => ['new' => $new->getId(), 'legacy' => $legacy->getId()], 'emptySection' => $empty->getId(),
         'reference' => $reference, 'faultyCopy' => $faulty,
         'expectedFaulty' => $engine->correct($reference, $faulty)->publicFeedback(),
@@ -110,12 +107,12 @@ try {
     ];
     file_put_contents($manifestPath, json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     $server = proc_open([PHP_BINARY, '-d', 'xdebug.mode=off', '-S', '127.0.0.1:8815', '-t', 'public', 'tests/manual/dictation_lot6_manual_router.php'], [
-        0 => ['pipe', 'r'], 1 => ['file', $_SERVER['DICTATION_STORAGE_DIR'].'/browser.stdout', 'a'], 2 => ['file', $_SERVER['DICTATION_STORAGE_DIR'].'/browser.stderr', 'a'],
+        0 => ['pipe', 'r'], 1 => ['file', $audioDirectory.'/browser.stdout', 'a'], 2 => ['file', $audioDirectory.'/browser.stderr', 'a'],
     ], $pipes, $project, array_merge(getenv(), [
         'APP_ENV' => 'test', 'APP_DEBUG' => '1', 'DICTATION_LEARNER_ENABLED' => '1', 'DATABASE_URL' => $database->kernelUrl(),
         'DICTATION_BROWSER_DB' => $database->name, 'DICTATION_MANUAL_SESSION' => $sessionId, 'DICTATION_MANUAL_MANIFEST' => $manifestPath,
         'DICTATION_MANUAL_TOKEN' => bin2hex(random_bytes(32)),
-        'DICTATION_STORAGE_DIR' => $_SERVER['DICTATION_STORAGE_DIR'], 'COURSE_STORAGE_DIR' => $_SERVER['COURSE_STORAGE_DIR'],
+        'DICTATION_STORAGE_DIR' => $audioDirectory, 'COURSE_STORAGE_DIR' => $_SERVER['COURSE_STORAGE_DIR'],
     ]), ['bypass_shell' => true]);
     if (!is_resource($server)) {
         throw new RuntimeException('Impossible de lancer le serveur isolé.');
@@ -134,10 +131,12 @@ try {
         proc_terminate($server);
         proc_close($server);
     }
-    $em?->getConnection()->close();
+    if ($em instanceof Doctrine\ORM\EntityManagerInterface) {
+        $em->getConnection()->close();
+    }
     $kernel?->shutdown();
     $database->close();
-    foreach ([$_SERVER['DICTATION_STORAGE_DIR'], $_SERVER['COURSE_STORAGE_DIR']] as $root) {
+    foreach ([$audioDirectory, $_SERVER['COURSE_STORAGE_DIR']] as $root) {
         $resolved = realpath($root);
         if (false === $resolved || dirname($resolved) !== realpath(sys_get_temp_dir())
             || !preg_match('/^orthogram-(dictation|course)-tests-[a-f0-9]{20}$/D', basename($resolved))) {

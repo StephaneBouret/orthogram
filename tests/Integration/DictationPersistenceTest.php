@@ -82,20 +82,11 @@ final class DictationPersistenceTest extends TestCase
         $lesson = (new Lesson())->setUser($user)->setCourse($course)->setName('Validation réelle')->setStatus(LessonStatus::DONE);
         $this->em->persist($lesson);
         $this->em->flush();
-        $resumed = $service->transition($user, $state['attemptId'], Action::Resume, 3);
-        self::assertSame('L’ecole ouvre.', $resumed['draft']);
-        self::assertArrayNotHasKey('initialFeedback', $resumed);
-        self::assertArrayNotHasKey('closedResult', $resumed);
-        self::assertArrayNotHasKey('correctionContent', $resumed);
-        // A replay in a later phase obeys that phase's projection, not the old response.
-        self::assertSame($resumed, $service->transition($user, $state['attemptId'], Action::Evaluate, 0, $copy));
-        $final = $service->transition($user, $state['attemptId'], Action::Finalize, 4, "L’e\u{0301}cole ouvre.");
+        $final = $service->transition($user, $state['attemptId'], Action::Evaluate, 0, $copy);
+        self::assertSame('completed', $final['state']);
+        self::assertSame('L’ecole ouvre.', $final['finalCopy']);
         self::assertSame('SECRET_CORRECTION_TEST', $final['correctionContent']);
-        self::assertSame("L’e\u{0301}cole ouvre.", $final['finalCopy']);
-        self::assertTrue($final['finalResult']['noErrors']);
-        self::assertSame('post_courses', $final['finalResultSource']);
-        self::assertArrayNotHasKey('issues', $final['finalResult']);
-        self::assertSame($final, $service->transition($user, $state['attemptId'], Action::Finalize, 4, "L’e\u{0301}cole ouvre."));
+        self::assertFalse($final['finalResult']['noErrors']);
         $this->em->clear();
         self::assertSame($final, $service->state($this->em->find(User::class, $user->getId()), $state['attemptId']));
     }
@@ -153,9 +144,45 @@ final class DictationPersistenceTest extends TestCase
     {
         [$user, $dictation, $version] = DictationFactory::create($this->em);
         DictationFactory::service($this->em)->start($user, $dictation->getId());
-        $this->em->persist(new DictationAttempt($user, $version, false));
+        $this->em->persist(new DictationAttempt($user, $version, false, 2));
         $this->expectException(UniqueConstraintViolationException::class);
         $this->em->flush();
+    }
+
+    public function testConcurrentRetryReturnsOneActiveCopy(): void
+    {
+        [$user, $dictation] = DictationFactory::create($this->em);
+        $service = DictationFactory::service($this->em);
+        $id = $service->start($user, $dictation->getId())['attemptId'];
+        $service->transition($user, $id, Action::Evaluate, 0, 'L’école ouvre.');
+        $db = $this->em->getConnection();
+        $db->beginTransaction();
+        $worker = new \Symfony\Component\Process\Process([PHP_BINARY, '-d', 'xdebug.mode=off', dirname(__DIR__).'/Support/dictation_editorial_worker.php',
+            self::$database->name, (string) $user->getId(), (string) $id, '2', 'retry', $_SERVER['DICTATION_STORAGE_DIR']]);
+        try {
+            $db->fetchOne('SELECT id FROM user WHERE id = ? FOR UPDATE', [$user->getId()]);
+            $worker->start();
+            $deadline = microtime(true) + 15;
+            do {
+                $waiting = preg_match('/READY (\d+)/', $worker->getOutput(), $matches)
+                    && $db->fetchOne('SELECT COUNT(*) FROM performance_schema.data_lock_waits w JOIN performance_schema.threads t ON t.THREAD_ID = w.REQUESTING_THREAD_ID WHERE t.PROCESSLIST_ID = ?', [$matches[1]]) > 0;
+                if (!$waiting) {
+                    usleep(10000);
+                }
+            } while (!$waiting && $worker->isRunning() && microtime(true) < $deadline);
+            self::assertTrue($waiting, $worker->getErrorOutput());
+            $next = $service->retry($user, $id, 2, DictationAudioFixture::storage());
+            $db->commit();
+            $worker->wait();
+            self::assertTrue($worker->isSuccessful(), $worker->getErrorOutput());
+            self::assertStringContainsString('RESULT '.$next.PHP_EOL, $worker->getOutput());
+            self::assertSame(2, (int) $db->fetchOne('SELECT COUNT(*) FROM dictation_attempt WHERE user_id = ?', [$user->getId()]));
+        } finally {
+            if ($db->isTransactionActive()) {
+                $db->rollBack();
+            }
+            $worker->stop();
+        }
     }
 
     public function testSectionUniquenessIsEnforcedBySql(): void
@@ -376,11 +403,8 @@ final class DictationPersistenceTest extends TestCase
         $lesson = (new Lesson())->setUser($user)->setCourse($course)->setName('Terminé')->setStatus(LessonStatus::DONE);
         $this->em->persist($lesson);
         $this->em->flush();
-        $resumed = $service->transition($user, $state['attemptId'], Action::Resume, 1);
-        self::assertSame('reviewing', $resumed['state']);
-        self::assertArrayNotHasKey('correctionContent', $resumed);
-        $final = $service->transition($user, $state['attemptId'], Action::Finalize, 2);
-        self::assertSame('initial_closure', $final['finalResultSource']);
+        $final = $service->state($user, $state['attemptId']);
+        self::assertTrue($final['finalResult']['noErrors']);
         self::assertFalse($final['latePassage']);
         $row = $this->em->getConnection()->fetchAssociative('SELECT corrected_copy, corrected_result, final_copy, final_result FROM dictation_attempt WHERE id = ?', [$state['attemptId']]);
         self::assertSame(['corrected_copy' => null, 'corrected_result' => null, 'final_copy' => null, 'final_result' => null], $row);
@@ -390,7 +414,7 @@ final class DictationPersistenceTest extends TestCase
     {
         $connection = $this->em->getConnection();
         $users = $connection->fetchOne('SELECT COUNT(*) FROM user');
-        self::$database->migration($connection, false);
+        self::$database->migration($connection, false, ['Version20261016120000', 'Version20261016180000', 'Version20261017180000']);
         self::assertNotContains('dictation_attempt', $connection->createSchemaManager()->listTableNames());
         self::assertSame($users, $connection->fetchOne('SELECT COUNT(*) FROM user'));
         self::$database->migration($connection, true);
@@ -406,12 +430,10 @@ final class DictationPersistenceTest extends TestCase
         $lesson = (new Lesson())->setUser($user)->setCourse($course)->setName('Terminé')->setStatus(LessonStatus::DONE);
         $this->em->persist($lesson);
         $this->em->flush();
-        $service->transition($user, $state['attemptId'], Action::Resume, 1);
         // Another connection reverses completion; the first EM still holds a DONE object.
         $other = self::$database->manager();
         $other->getConnection()->update('lesson', ['status' => 'study'], ['id' => $lesson->getId()]);
-        $this->expectException(ConflictHttpException::class);
-        $service->transition($user, $state['attemptId'], Action::Finalize, 2);
+        self::assertTrue($service->state($user, $state['attemptId'])['canConsultCorrection']);
     }
 
     public function testLateSaveCannotOverwriteFinalizedCopyEvenFromStaleIdentityMap(): void
@@ -426,8 +448,7 @@ final class DictationPersistenceTest extends TestCase
         $lesson = (new Lesson())->setUser($user)->setCourse($course)->setName('Terminé')->setStatus(LessonStatus::DONE);
         $this->em->persist($lesson);
         $this->em->flush();
-        $service->transition($user, $state['attemptId'], Action::Resume, 1);
-        $service->transition($user, $state['attemptId'], Action::Finalize, 2);
+
         try {
             DictationFactory::service($other)->transition($otherUser, $state['attemptId'], Action::Save, 1, 'Périmé');
             self::fail('Sauvegarde périmée acceptée.');
@@ -457,13 +478,12 @@ final class DictationPersistenceTest extends TestCase
         $lesson = (new Lesson())->setUser($user)->setCourse($course)->setName('Terminé')->setStatus(LessonStatus::DONE);
         $this->em->persist($lesson);
         $this->em->flush();
-        $service->transition($user, $state['attemptId'], Action::Resume, 2);
-        $final = $service->transition($user, $state['attemptId'], Action::Finalize, 3);
+        $final = $service->state($user, $state['attemptId']);
         $this->em->clear();
         self::assertSame($final, $service->state($this->em->find(User::class, $user->getId()), $state['attemptId']));
         $attempt = $this->em->find(DictationAttempt::class, $state['attemptId']);
         self::assertFalse($attempt->getInitialResult()['noErrors']);
         self::assertNull($attempt->getFinalResult());
-        self::assertSame('initial_closure', $final['finalResultSource']);
+        self::assertSame($closed['closedResult'], $final['finalResult']);
     }
 }

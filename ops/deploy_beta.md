@@ -501,6 +501,11 @@ Les migrations examinées sont, dans l'ordre :
 | `Version20261016120000` | Création `dictation`, `dictation_version`, `dictation_attempt`, index et clés étrangères vers sections/utilisateurs. |
 | `Version20261016180000` | Métadonnées des deux audios, segments, clé et empreinte ; initialise uniquement les segments des versions déjà présentes à `[]`. |
 | `Version20261017180000` | Ajout `user.dictation_prerequisites JSON DEFAULT NULL` ; comptes existants exemptés. |
+| `Version20261211090000` | Conversion des copies historiques clôturées. |
+| `Version20261211100000` | Historique numéroté et unicité de la copie active. |
+
+Pour ces deux migrations, suivre [la procédure de conversion, de vérification et de retour arrière](dictees_parcours.md) avant de rouvrir les écritures.
+
 
 Toutes ciblent MySQL/MariaDB et sont **non transactionnelles**. Un échec DDL peut
 laisser un schéma partiel. Pas de rollback/down automatique, pas de relance aveugle
@@ -572,18 +577,16 @@ sont vérifiés ; les modes effectifs 0755/0644 sont également exigés sous POS
 
 Après succès, **avant retrait manuel** du témoin : refaire le contrôle `container`,
 le statut/list des migrations, `app:courses:verify-files`, vérifier les journaux,
-les assets et les 503. Vérifier le schéma attendu et l'exemption :
+les assets et les 503. Vérifier le schéma attendu et l’inventaire par état des dictées.
 
 ```bash
 php bin/console doctrine:migrations:status --env=prod --no-debug
 php bin/console doctrine:migrations:list --env=prod --no-debug
-php bin/console dbal:run-sql 'SELECT COUNT(*) AS total, SUM(dictation_prerequisites IS NULL) AS exempted FROM user' --env=prod --no-debug
+php bin/console dbal:run-sql 'SELECT state, COUNT(*) AS essais FROM dictation_attempt GROUP BY state' --env=prod --no-debug
 php bin/console dbal:run-sql 'SELECT COUNT(*) FROM dictation' --env=prod --no-debug
 ```
 
-Pour cette première migration, toutes les lignes `user` préexistantes doivent
-être exemptées ; rapprocher le comptage de celui sauvegardé. Ne pas corriger une
-différence par un UPDATE global.
+Rapprocher le comptage des tentatives et des conversions de la sauvegarde établie avant maintenance. Les listes historiques de prérequis sont conservées et ne déterminent plus les droits d’accès.
 
 Le contrôle CLI doit encore annoncer le flag **0** avec le report actif ; il ne
 prouve pas la configuration du processus web. Vérifier l'absence de surcharge
@@ -640,10 +643,9 @@ La suite comporte quatre étapes distinctes :
    copie/dump/cache/contrôles de la section 3 **sans réexporter le report**, puis
    réouverture manuelle surveillée et recette apprenant. Remettre la maintenance
    si celle-ci échoue. Aucun push ni nouvelle migration nécessaires
-   pour ce changement seul. Les anciens comptes, y compris ceux créés pendant
-   que le flag était à `0`, restent exemptés (`NULL`). Les nouveaux comptes à
-   partir de l'activation reçoivent leur instantané des dictées utilisables ;
-   aucune reconstruction rétroactive.
+   pour ce changement seul. L’activation rend l’entrée facultative visible aux
+   apprenants autorisés. Les listes de prérequis historiques restent en base et
+   aucun nouveau compte ne reçoit de liste obligatoire.
 
 ## Historique des vérifications locales de la livraison des dictées
 

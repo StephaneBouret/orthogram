@@ -3190,15 +3190,6 @@ html[data-bs-theme="dark"] .word-token--missed {
     flex-shrink: 0;
     fill: none !important;
 }
-.course-prerequisite-link {
-    flex-wrap: wrap;
-    gap: .35rem;
-}
-
-.course-prerequisite-link .small {
-    flex-basis: 100%;
-}
-
 .dictation-journey-entry .list-group-item {
     flex-wrap: nowrap;
 }
@@ -3213,10 +3204,21 @@ html[data-bs-theme="dark"] .word-token--missed {
     display: block;
 }
 
-.dictation-journey-entry a:focus-visible,
-.course-prerequisite-link:focus-visible {
+.dictation-journey-entry a:focus-visible {
     outline: 3px solid var(--orthogram-focus-ring, currentColor);
     outline-offset: -3px;
+}
+
+.dictation-journey-entry .orthogram-nav-link {
+    --course-link: var(--orthogram-nav-link);
+    --course-link-hover: var(--orthogram-nav-link);
+}
+.dictation-journey-entry .orthogram-nav-link:active {
+    background-color: var(--course-soft-bg-hover);
+}
+.dictation-journey-entry .orthogram-nav-link:focus-visible {
+    outline-color: currentColor;
+    outline-offset: 2px;
 }
 
 /* Phonétique : annotation centrée sous la lettre repérée dans un exemple. */

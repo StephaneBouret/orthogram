@@ -11,7 +11,6 @@ use App\Entity\Sections;
 use App\Entity\Subscription;
 use App\Entity\User;
 use App\Enum\SubscriptionStatus;
-use App\EventListener\DictationEnrollmentListener;
 use App\Security\Voter\CourseVoter;
 use App\Services\Courses\SectionCompletionService;
 use App\Services\Dictation\DictationAttemptService;
@@ -21,7 +20,6 @@ use App\Services\Dictation\DictationCourseProgress;
 use App\Services\Dictation\DictationJourney;
 use App\Services\Dictation\DictationTokenizer;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\Event\PrePersistEventArgs;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Scheb\TwoFactorBundle\Security\Authentication\AuthenticationTrustResolver;
@@ -45,7 +43,7 @@ final class DeferredDictationAccessTest extends TestCase
             new DictationAudioStorage($absent, dirname(__DIR__, 2).'/public'), new NullLogger(), false);
         $journey = new DictationJourney($em, false);
         $request = Request::create('/unused', 'POST');
-        $responses = [$controller->entry(1, $journey), $controller->start(1, $request),
+        $responses = [$controller->entry(1), $controller->retry(1, $request), $controller->start(1, $request),
             $controller->write(1), $controller->audio(1, 'complete'), $controller->audio(1, 'writing')];
         foreach (['save', 'evaluate', 'close', 'resume', 'finalize'] as $action) {
             $responses[] = $controller->$action(1, $request);
@@ -67,15 +65,13 @@ final class DeferredDictationAccessTest extends TestCase
         (new \ReflectionProperty(User::class, 'id'))->setValue($user, 1);
         (new \ReflectionProperty(Sections::class, 'id'))->setValue($section, 2);
         self::assertNull($journey->forSection($user, $section));
-        self::assertFalse($journey->isLocked($user, $section));
-        $voter = new CourseVoter(new AuthenticationTrustResolver(new SymfonyTrustResolver()), $journey);
+        $voter = new CourseVoter(new AuthenticationTrustResolver(new SymfonyTrustResolver()));
         $course = (new Courses())->setSection($section)->setIsFree(false);
         $token = new UsernamePasswordToken($user, 'main', $user->getRoles());
         self::assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($token, $course, [CourseVoter::VIEW]));
         $user->addSubscription((new Subscription())->setStatus(SubscriptionStatus::ACTIVE)->setIsLifetime(true));
         self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($token, $course, [CourseVoter::VIEW]));
         $newUser = new User();
-        (new DictationEnrollmentListener(false))->prePersist(new PrePersistEventArgs($newUser, $em));
         self::assertNull($newUser->getDictationPrerequisites());
     }
 

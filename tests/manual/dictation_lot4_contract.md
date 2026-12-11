@@ -1,5 +1,7 @@
 # Dictées — lot 4 : premier signalement, autocorrection et clôture
 
+> Contrat historique. Les états, la clôture et l’unicité des essais suivent désormais le [contrat des dictées facultatives](dictation_lot5_contract.md).
+
 Livraison du 17 octobre 2026, depuis `preprod`, commit de départ
 `0aed570b320d6df3fdd93246b3653914f0922455` (lot 3). Les contrats
 [1](dictation_lot1_contract.md), [2A](dictation_lot2a_contract.md),

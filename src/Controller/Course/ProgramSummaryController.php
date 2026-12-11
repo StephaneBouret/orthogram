@@ -45,6 +45,16 @@ final class ProgramSummaryController extends AbstractController
         }
         $canInteract = $this->isGranted(CourseVoter::PROGRAM_VIEW, $program);
         $sections = $this->sectionsRepository->findByProgramWithCourses($program);
+        $currentSection = null;
+        $target = $request->query->all()['section'] ?? null;
+        if ($canInteract && is_string($target)) {
+            foreach ($sections as $section) {
+                if ((string) $section->getId() === $target && !$section->getPublishedCourses()->isEmpty()) {
+                    $currentSection = $section;
+                    break;
+                }
+            }
+        }
         $nbrCourses = $this->coursesRepository->countByProgram($program);
         $sectionsTotalDuration = $this->sectionDurationService->calculateTotalDuration($sections);
         $programTotalDurationMinutes = array_sum($sectionsTotalDuration);
@@ -59,6 +69,7 @@ final class ProgramSummaryController extends AbstractController
             'resumeCourse' => $this->bookmarks->current(),
             'canInteract' => $canInteract,
             'program' => $program,
+            'currentSection' => $currentSection,
             'sections' => $sections,
             'nbrCourses' => $nbrCourses,
             'nbrLessonsDone' => $nbrLessonsDone,

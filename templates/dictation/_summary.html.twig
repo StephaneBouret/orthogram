@@ -1,4 +1,5 @@
 <div class="dictation-summary card mb-3"><div class="card-body">
     <p class="h4">{{ result.score|number_format(1, ',', ' ') }} %</p>
-    <p class="mb-0">{{ result.lexicalErrorCount }} erreur(s) d’orthographe, accords compris<br>{{ result.punctuationErrorCount }} zone(s) de ponctuation à revoir</p>
+    <p class="mb-0">{{ result.lexicalErrorCount == 0 ? 'Aucune erreur' : (result.lexicalErrorCount == 1 ? '1 erreur' : result.lexicalErrorCount ~ ' erreurs') }} d’orthographe, accords compris.<br>
+        {{ result.punctuationErrorCount == 0 ? 'Aucune zone' : (result.punctuationErrorCount == 1 ? '1 zone' : result.punctuationErrorCount ~ ' zones') }} de ponctuation à revoir.</p>
 </div></div>

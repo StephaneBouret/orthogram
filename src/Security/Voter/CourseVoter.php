@@ -27,7 +27,6 @@ final class CourseVoter extends Voter
     public function __construct(
         #[Autowire(service: 'security.authentication.trust_resolver')]
         private readonly AuthenticationTrustResolverInterface $trustResolver,
-        private readonly ?\App\Services\Dictation\DictationJourney $dictationJourney = null,
     ) {
     }
 
@@ -92,8 +91,7 @@ final class CourseVoter extends Voter
     {
         $program = $course->getSection()?->getProgram();
 
-        return $course->isPublished() && $program instanceof Program && $this->canViewProgram($program, $user)
-            && !($this->dictationJourney?->isLocked($user, $course->getSection()) ?? false);
+        return $course->isPublished() && $program instanceof Program && $this->canViewProgram($program, $user);
     }
 
     private function canViewSection(Sections $section, User $user): bool

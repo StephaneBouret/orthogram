@@ -86,7 +86,7 @@ final class DictationTestDatabase
             .'?serverVersion='.rawurlencode($this->params['serverVersion'] ?? '8.4.7').'&charset=utf8mb4';
     }
 
-    public function install(): void
+    public function install(bool $historicalAttempts = false): void
     {
         if (!$this->created) {
             throw new \LogicException('Seul le créateur peut installer le schéma.');
@@ -101,6 +101,11 @@ final class DictationTestDatabase
         (new SchemaTool($em))->createSchema(array_values(array_filter($metadata, static fn ($m) => !in_array($m->name, $new, true))));
         // Reconstruct the pre-lot-6 schema, then test the real migration on this isolated DB.
         $em->getConnection()->executeStatement('ALTER TABLE user DROP dictation_prerequisites');
+        if ($historicalAttempts) {
+            $this->migration($em->getConnection(), true, ['Version20261016120000', 'Version20261016180000', 'Version20261017180000']);
+
+            return;
+        }
         $this->migration($em->getConnection(), true);
         $changes = (new SchemaTool($em))->getUpdateSchemaSql($metadata);
         if ([] !== $changes) {
@@ -109,7 +114,7 @@ final class DictationTestDatabase
     }
 
     /** @param list<string> $versions */
-    public function migration(Connection $connection, bool $up, array $versions = ['Version20261016120000', 'Version20261016180000', 'Version20261017180000']): void
+    public function migration(Connection $connection, bool $up, array $versions = ['Version20261016120000', 'Version20261016180000', 'Version20261017180000', 'Version20261211090000', 'Version20261211100000']): void
     {
         if ($connection->getDatabase() !== $this->name) {
             throw new \LogicException('Migration autorisée uniquement sur la base isolée.');

@@ -4,7 +4,7 @@ import { createCopyLocator, revealSelection } from '../js/dictation_navigation.j
 
 export default class extends Controller {
     static targets = ['copy', 'count', 'status', 'retry', 'recovery', 'complete', 'writing', 'select', 'previous', 'next', 'playButton', 'fullButton', 'audioStatus', 'submit', 'feedback', 'navigationStatus'];
-    static values = { url: String, token: String, revision: Number, segments: Array, transitionUrl: String, transitionToken: String, phase: String, issues: Array, initial: Object };
+    static values = { url: String, token: String, revision: Number, segments: Array, transitionUrl: String, transitionToken: String, phase: String, issues: Array, frozen: Object };
 
     connect() {
         this.alive = true;
@@ -22,12 +22,13 @@ export default class extends Controller {
         this.submitTarget.disabled = false;
         if (this.hasFeedbackTarget) {
             // JSON preserves CR/CRLF from older/API copies; the HTML parser normalizes them.
-            const initialCopy = this.initialValue.copy;
-            renderFeedback(this.feedbackTarget, initialCopy, this.issuesValue, (start, end) => {
+            const frozenCopy = this.frozenValue.copy;
+            this.locatedCopy = null;
+            renderFeedback(this.feedbackTarget, frozenCopy, this.issuesValue, (start, end) => {
                 const field = this.copyTarget;
                 if (this.locatedCopy !== field.value) {
                     this.locatedCopy = field.value;
-                    this.locate = createCopyLocator(initialCopy, field.value);
+                    this.locate = createCopyLocator(frozenCopy, field.value);
                 }
                 const range = this.locate(start, end);
                 const previous = [field.selectionStart, field.selectionEnd, field.selectionDirection];
@@ -35,10 +36,10 @@ export default class extends Controller {
                 if (range) {
                     field.setSelectionRange(...range);
                     revealSelection(field, ...range);
-                    this.navigationStatusTarget.textContent = 'Passage retrouvé dans votre autocorrection. Les signalements restent ceux de la première copie.';
+                    this.navigationStatusTarget.textContent = `Passage retrouvé dans votre autocorrection. Les signalements restent ceux de la première copie.`;
                 } else {
                     field.setSelectionRange(...previous);
-                    this.navigationStatusTarget.textContent = 'Ce passage a été modifié ou ne peut plus être localisé avec certitude. Retrouvez-le dans votre autocorrection.';
+                    this.navigationStatusTarget.textContent = `Ce passage a été modifié ou ne peut plus être localisé avec certitude. Retrouvez-le dans votre autocorrection.`;
                     field.scrollIntoView({ block: 'center', behavior: 'instant' });
                 }
             });
@@ -102,7 +103,7 @@ export default class extends Controller {
         if (this.blocked === 'validation') { this.blocked = null; this.retryTarget.hidden = true; this.submitTarget.disabled = false; }
         clearTimeout(this.debounce);
         if (!this.blocked && !this.dirty()) { this.showConfirmed(); return; }
-        this.countTarget.textContent = 'Avancement : décompte en attente d’enregistrement…';
+        this.countTarget.textContent = 'Décompte en attente d’enregistrement…';
         if (!this.blocked) this.statusTarget.textContent = 'Modifications non enregistrées…';
         this.debounce = setTimeout(() => this.save(), 600);
     }
@@ -162,7 +163,8 @@ export default class extends Controller {
             if (!Number.isInteger(data.revision) || data.revision !== operation.revision + 1 || !Number.isInteger(data.wordCount) || !Number.isInteger(data.referenceWordCount)) throw new Error('Invalid acknowledgement');
             this.revisionValue = data.revision;
             this.confirmed = operation.copy;
-            this.confirmedCount = `Avancement : ${data.wordCount} / ${data.referenceWordCount} mots`;
+            const words = count => `${count} ${count > 1 ? 'mots' : 'mot'}`;
+            this.confirmedCount = `Votre copie : ${words(data.wordCount)} · Texte dicté : ${words(data.referenceWordCount)}`;
             this.operation = null;
             canContinue = true;
             if (this.copyTarget.value === this.confirmed) {
@@ -233,8 +235,7 @@ export default class extends Controller {
                 return;
             }
             // Late exact receipts acknowledge the current phase, never resurrect old feedback.
-            const states = this.phaseValue === 'writing' ? ['self_correction', 'awaiting_courses', 'resuming', 'reviewing', 'completed']
-                : this.phaseValue === 'resuming' ? ['completed'] : ['awaiting_courses', 'resuming', 'reviewing', 'completed'];
+            const states = this.phaseValue === 'writing' ? ['self_correction', 'completed'] : ['completed'];
             if (!Number.isInteger(data.revision) || data.revision < operation.revision + 1 || !states.includes(data.state)) throw new Error('Invalid transition acknowledgement');
             this.transitionIntent = null;
             this.transitionOperation = null;
