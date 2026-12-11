@@ -182,7 +182,7 @@ final class DictationController extends AbstractController
         return $this->respond(function () use ($id, $role): Response {
             $attempt = $this->owned($id, $this->actor());
             if (!in_array($attempt->getState(), [DictationState::Writing, DictationState::SelfCorrection, DictationState::Resuming], true)) {
-                throw new HttpException(409, 'La phase d’écoute et d’écriture est clôturée.');
+                throw new HttpException(409, 'La phase d’écoute et d’écriture est terminée.');
             }
             $audio = 'complete' === $role ? $attempt->getVersion()->getCompleteAudio() : $attempt->getVersion()->getWritingAudio();
             if (null === $audio) {

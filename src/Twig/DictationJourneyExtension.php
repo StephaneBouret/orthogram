@@ -42,7 +42,7 @@ final class DictationJourneyExtension
                 DictationState::Writing => 'Poursuivre l’écriture',
                 DictationState::SelfCorrection => 'Poursuivre l’autocorrection',
                 DictationState::Resuming => 'Poursuivre l’autocorrection',
-                default => 'Dictée clôturée',
+                default => 'Dictée terminée',
             },
             'closed' => null !== $journey['completed'],
             'resultUrl' => null !== $journey['completed'] && $journey['completed'] !== $attempt

@@ -13,7 +13,7 @@
     <h1>{{ writing.title }}</h1>
     <p class="alert alert-info">{{ writing.finalResult.noErrors ? 'Bravo, votre dictée est sans faute !' : 'Votre dictée est terminée. Retrouvez les passages à revoir dans votre copie et comparez-les au texte corrigé.' }}</p>
     {% include 'dictation/_summary.html.twig' with {result: writing.finalResult} only %}
-    <h2 class="h4">Votre copie clôturée</h2>
+    <h2 class="h4">Votre copie définitive</h2>
     {% if writing.issues %}<p class="small">L’orange souligne l’orthographe, les pointillés indiquent la ponctuation et ↧ signale une insertion.</p>{% endif %}
     <div class="dictation-frozen mb-4" id="dictation-final-copy" data-controller="dictation-result"
          data-dictation-result-feedback-value="{{ {copy: writing.finalCopy, issues: writing.issues}|json_encode|e('html_attr') }}">{{ writing.finalCopy }}</div>

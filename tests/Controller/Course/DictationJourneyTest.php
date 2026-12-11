@@ -484,7 +484,7 @@ final class DictationJourneyTest extends WebTestCase
             $this->phase(DictationAction::Close, 1, 'Erreur.');
         }
         $this->visitLegacySection();
-        self::assertSelectorTextContains('[data-dictation-position="before"]', 'Dictée clôturée');
+        self::assertSelectorTextContains('[data-dictation-position="before"]', 'Dictée terminée');
         self::assertSelectorExists('[data-dictation-position="before"] .completed');
         self::assertSelectorNotExists('[data-dictation-position="after"]');
         $this->client->request('GET', '/dictees/tentatives/'.$state['attemptId']);
